@@ -173,6 +173,7 @@ export default function App() {
               repository={repository}
               showChineseHelp={showChineseHelp}
               onProgressChange={() => void refreshProgressSummary()}
+              onEnableSpeech={() => setReadingEnabled(true)}
             />
           </Suspense>
         )}

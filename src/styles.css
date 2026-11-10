@@ -1635,3 +1635,35 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 
 .speech-button { vertical-align: middle; flex-shrink: 0; }
 .ui-icon-button.speech-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; border-radius: 999px; }
+
+.dictation-practice { width: 100%; max-width: 720px; margin: 16px auto; padding: 24px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); overflow-wrap: anywhere; }
+.dictation-practice h3 { font-family: Georgia, serif; font-size: 32px; font-weight: 400; margin: 16px 0; }
+.dictation-practice p { line-height: 1.65; }
+.dictation-practice .ui-field { margin-block: 20px 8px; }
+.dictation-practice .ui-input { width: 100%; scroll-margin-block: 24px; }
+.dictation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; }
+.dictation-actions > button { min-height: 48px; }
+.dictation-feedback { min-height: 56px; }
+.dictation-feedback p { margin: 12px 0; }
+.dictation-teaching { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.dictation-teaching > .ui-button { margin: 8px 8px 8px 0; }
+.dictation-summary { padding-left: 24px; line-height: 2; }
+.dictation-artwork { max-width: 340px; margin: 16px auto; }
+.dictation-artwork img, .dictation-context > img { display: block; width: 100%; max-width: 300px; height: auto; margin: 16px auto; border-radius: 16px; }
+.dictation-context { line-height: 1.7; }
+.word-flashcards > .segmented-control { flex-wrap: wrap; }
+.words-page:has(.dictation-practice), .words-page:has(.dictation-practice) .section-header,
+.words-page:has(.dictation-practice) .word-flashcards { min-width: 0; }
+.words-page:has(.dictation-practice) .ui-button-label { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  .layout:has(.dictation-practice):not(:has(.story-reader-view)) { padding-bottom: max(88px, calc(6em + env(safe-area-inset-bottom, 0px))); }
+  .layout:has(.dictation-practice) .bottom-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .layout:has(.dictation-practice) .nav-item { min-width: 0; }
+  .layout:has(.dictation-practice) .nav-item span { max-width: 100%; overflow-wrap: anywhere; }
+}
+@media (max-width: 599px) {
+  .dictation-practice { padding: 16px; }
+  .dictation-practice h3 { font-size: 28px; }
+  .dictation-actions { gap: 8px; }
+  .dictation-actions > button { max-width: 100%; }
+}

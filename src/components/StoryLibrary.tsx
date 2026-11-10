@@ -8,12 +8,13 @@ import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
 import { WordStory } from './WordStory';
 
-export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, onReview }: {
+export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, onReview, onEnableSpeech }: {
   stories: WordStoryContent[];
   words: Word[];
   showChineseHelp: boolean;
   initialStoryId?: string;
   onReview: (word: Word) => Promise<void>;
+  onEnableSpeech?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(initialStoryId);
   const [reading, setReading] = useState(Boolean(initialStoryId));
@@ -41,7 +42,7 @@ export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, 
             {stories.map(story => <option key={story.id} value={story.id}>Week {story.week} · {story.wordId} · {story.title}</option>)}
           </Select>}
       </div>
-      {reading ? <WordStory key={selected.id} story={selected} words={words} showChineseHelp={showChineseHelp} onReview={onReview} /> :
+      {reading ? <WordStory key={selected.id} story={selected} words={words} showChineseHelp={showChineseHelp} onReview={onReview} onEnableSpeech={onEnableSpeech} /> :
         <section className="story-intro" aria-label="Before reading">
           <img src={selected.pages[0].image} alt={selected.pages[0].alt} width="512" height="512" />
           <div>

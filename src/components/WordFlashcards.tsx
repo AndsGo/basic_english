@@ -1,5 +1,5 @@
 import { Button } from './ui/Button';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Word } from '../domain/types';
 import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
@@ -10,6 +10,8 @@ import { truthPresentations } from '../content/truthPresentations';
 import { FrequencyVisual } from './FrequencyVisual';
 import { OrderVisual } from './OrderVisual';
 import { TruthVisual } from './TruthVisual';
+import { DictationPractice } from './DictationPractice';
+import { wordDictationRules } from '../content/dictation';
 
 type FlashcardFeedback = 'review' | 'known' | 'error' | null;
 
@@ -19,14 +21,19 @@ export function WordFlashcards({
   showChineseHelp = false,
   onKnow,
   onReview,
+  onEnableSpeech,
 }: {
   words: Word[];
   imageByWordId?: Partial<Record<string, string>>;
   showChineseHelp?: boolean;
   onKnow: (word: Word) => void | Promise<void>;
   onReview: (word: Word) => void | Promise<void>;
+  onEnableSpeech?: () => void;
 }) {
-  const { speak } = useSpeech();
+  const { speak, stop } = useSpeech();
+  const [dictation, setDictation] = useState(false);
+  const dictationButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => () => stop(), [stop]);
   const queue = useMemo(
     () =>
       [...words].sort((a, b) => {
@@ -45,6 +52,9 @@ export function WordFlashcards({
   const [isSaving, setIsSaving] = useState(false);
   const safeCurrentIndex = queue.length > 0 ? Math.min(currentIndex, queue.length - 1) : 0;
   const currentWord = queue[safeCurrentIndex];
+  const dictationItems = queue.filter(word => !wordDictationRules[word.id]?.exclusionReason)
+    .map(word => ({ id: word.id, text: word.text, acceptedAlternatives: wordDictationRules[word.id]?.acceptedAlternatives }));
+  const startIds = new Set(queue.slice(safeCurrentIndex).map(word => word.id));
 
   if (!currentWord) {
     return <p>No words yet.</p>;
@@ -88,6 +98,17 @@ export function WordFlashcards({
 
   return (
     <section className="word-flashcards" aria-label="Word flashcards">
+      <div className="segmented-control" aria-label="Flashcard practice mode">
+        <Button variant="secondary" aria-pressed={!dictation} onClick={() => { stop(); setDictation(false); }}>Study</Button>
+        <Button ref={dictationButton} variant="secondary" aria-pressed={dictation} onClick={() => { stop(); setDictation(true); }}>Dictation</Button>
+      </div>
+      {dictation ? <DictationPractice source="flashcards" sourceId="course-words" items={dictationItems}
+        startItems={dictationItems.filter(item => startIds.has(item.id)).slice(0, 10)} showChineseHelp={showChineseHelp}
+        onEnableSpeech={onEnableSpeech} onExit={() => { setDictation(false); dictationButton.current?.focus(); }}
+        renderTeaching={item => {
+          const word = queue.find(entry => entry.id === item.id)!;
+          return <DictationWordTeaching key={word.id} word={word} image={imageByWordId[word.id]} showChineseHelp={showChineseHelp} onKnow={onKnow} onReview={onReview} />;
+        }} /> : <>
       <div className="flashcard-toolbar">
         <span>
           {safeCurrentIndex + 1} / {queue.length}
@@ -164,6 +185,40 @@ export function WordFlashcards({
           Next
         </Button>
       </div>
+      </>}
     </section>
   );
+}
+
+function DictationWordTeaching({ word, image, showChineseHelp, onKnow, onReview }: {
+  word: Word; image?: string; showChineseHelp: boolean;
+  onKnow: (word: Word) => void | Promise<void>; onReview: (word: Word) => void | Promise<void>;
+}) {
+  const [feedback, setFeedback] = useState('');
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
+  const frequency = frequencyPresentations[word.id];
+  const order = orderPresentations[word.id];
+  const truth = truthPresentations[word.id];
+  const save = async (action: 'known' | 'review') => {
+    if (busy.current) return;
+    busy.current = true; setSaving(true);
+    try { await (action === 'known' ? onKnow(word) : onReview(word)); setFeedback(action === 'known' ? 'Marked Known' : 'Added to Review'); }
+    catch { setFeedback('Could not save. Try again.'); }
+    finally { busy.current = false; setSaving(false); }
+  };
+  return <>
+    <PhoneticText value={word.phonetic} /><SpeechButton text={word.text} label="Read answer word" />
+    <p>{word.definition}</p><p>{word.example}</p>
+    {showChineseHelp && <p lang="zh" className="muted">{word.chinese}</p>}
+    <div className="dictation-artwork">
+      {frequency ? <FrequencyVisual presentation={frequency} image={image} /> :
+        order ? <OrderVisual presentation={order} image={image} word={word.text} /> :
+          truth ? <TruthVisual presentation={truth} image={image} /> :
+            image && <img src={image} alt={`${word.text} flashcard illustration`} width="512" height="512" />}
+    </div>
+    <div className="dictation-actions"><Button variant="secondary" disabled={saving} onClick={() => void save('review')}>Add to review</Button>
+      <Button variant="secondary" disabled={saving} onClick={() => void save('known')}>I know this</Button></div>
+    {feedback && <p role="status">{feedback}</p>}
+  </>;
 }

@@ -7,13 +7,18 @@ import { useSpeech } from '../speech/SpeechProvider';
 import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
 import { loadStoryProgress, saveStoryProgress } from '../storage/storyProgress';
+import { DictationPractice } from './DictationPractice';
+import { storyDictationItems } from '../content/dictation';
 
-export function WordStory({ words, showChineseHelp, story = giveStory, onReview }: {
+export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech }: {
   words: Word[];
   showChineseHelp: boolean;
   story?: WordStoryContent;
   onReview?: (word: Word) => Promise<void>;
+  onEnableSpeech?: () => void;
 }) {
+  const [dictation, setDictation] = useState(false);
+  const dictationEntry = useRef<HTMLButtonElement>(null);
   const word = words.find((entry) => entry.id === story.wordId);
   const [progress, setProgress] = useState(() => loadStoryProgress(story.id));
   const [pageIndex, setPageIndex] = useState(() => progress.pageIndex !== undefined && progress.pageIndex <= story.pages.length ? progress.pageIndex : 0);
@@ -52,6 +57,31 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview 
     }
     updateProgress({ ...progress, read: progress.read || index === story.pages.length, pageIndex: index, lastOpenedAt: new Date().toISOString() });
   };
+
+  const dictationItems = storyDictationItems[story.id] ?? [];
+  if (dictation) return <DictationPractice source="story" sourceId={story.id} title={story.title}
+    items={dictationItems} startItems={dictationItems} showChineseHelp={showChineseHelp} onEnableSpeech={onEnableSpeech}
+    onExit={() => { setDictation(false); requestAnimationFrame(() => dictationEntry.current?.focus()); }}
+    renderTeaching={item => {
+      const selected = dictationItems.find(entry => entry.id === item.id)!;
+      return <>
+        {showChineseHelp && selected.chinese && <p lang="zh" className="muted">{selected.chinese}</p>}
+        {onReview && <><Button variant="secondary" loading={reviewFeedback === 'Saving...'} onClick={async () => {
+          setReviewFeedback('Saving...');
+          try { await onReview(word); setReviewFeedback('Added to word review.'); }
+          catch { setReviewFeedback('Could not save. Please try again.'); }
+        }}>Review this word</Button>{reviewFeedback && <p role="status">{reviewFeedback}</p>}</>}
+      </>;
+    }}
+    renderContext={item => {
+      const selected = dictationItems.find(entry => entry.id === item.id)!;
+      const context = story.pages[selected.pageIndex];
+      return <div className="dictation-context"><img src={context.image} alt={context.alt} width="512" height="512" />
+        <p>{context.text}</p><SpeechButton text={context.text} label="Read source page" />
+        {showChineseHelp && <p lang="zh" className="muted">{context.chinese}</p>}
+        {context.semanticText && <aside aria-label={context.semanticText.accessibleSummary}><strong>{context.semanticText.label}</strong><ul>{context.semanticText.lines.map(line => <li key={line}>{line}</li>)}</ul></aside>}
+      </div>;
+    }} />;
 
   return (
     <section className="word-story" aria-label="Word story">
@@ -93,6 +123,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview 
           {isCheck ? (
             <>
               <h4>Your turn</h4>
+              {dictationItems.length > 0 && <Button ref={dictationEntry} variant="secondary" onClick={() => { stop(); setReviewFeedback(''); setDictation(true); }}>Practice dictation</Button>}
               <p>{story.check.prompt}<SpeechButton text={story.check.prompt} label="Read story question" /></p>
               {showChineseHelp && <p className="muted">{story.check.chinese}</p>}
               <div className="story-answers" role="group" aria-label="Story question answers">

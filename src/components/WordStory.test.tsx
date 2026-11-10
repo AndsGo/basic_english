@@ -15,6 +15,53 @@ function setup(showChineseHelp = false, enabled = true, story = giveStory) {
   </SpeechProvider>);
 }
 
+it('offers dictation before comprehension and preserves story records across context and exit', async () => {
+  const user = userEvent.setup();
+  setup(true);
+  for (let index = 0; index < 3; index++) await user.click(screen.getByRole('button', { name: 'Next page' }));
+  await user.click(screen.getByRole('button', { name: 'Finish story' }));
+  const key = 'basic-english-story-give-a-book-progress';
+  const before = localStorage.getItem(key);
+  await user.click(screen.getByRole('button', { name: 'Practice dictation' }));
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  expect(screen.queryByText('My friend has no book.')).not.toBeInTheDocument();
+  expect(screen.queryByText('我的朋友没有书。')).not.toBeInTheDocument();
+  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  expect(screen.queryByText('Reading help')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Show answer' }));
+  await user.click(screen.getByRole('button', { name: 'Read this page' }));
+  expect(screen.getByText('My friend has no book.')).toBeInTheDocument();
+  expect(screen.getByRole('img')).toBeInTheDocument();
+  service.speak.mockClear();
+  await user.click(screen.getByRole('button', { name: 'Return to dictation' }));
+  expect(service.speak).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  expect(screen.getByText('Answer shown. Listen and compare.')).toBeInTheDocument();
+  expect(localStorage.getItem(key)).toBe(before);
+  await user.click(screen.getByRole('button', { name: 'Back to Your turn' }));
+  expect(localStorage.getItem(key)).toBe(before);
+  expect(screen.getByRole('heading', { name: 'Your turn' })).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Your sentence' })).not.toBeInTheDocument();
+});
+
+it('retains an unsaved expression and comprehension answer while practicing dictation', async () => {
+  const user = userEvent.setup();
+  setup();
+  for (let index = 0; index < 3; index++) await user.click(screen.getByRole('button', { name: 'Next page' }));
+  await user.click(screen.getByRole('button', { name: 'Finish story' }));
+  await user.click(screen.getByRole('button', { name: giveStory.check.options[giveStory.check.correctIndex] }));
+  await user.type(screen.getByRole('textbox', { name: 'Your sentence' }), 'I give a cup.');
+  const before = localStorage.getItem('basic-english-story-give-a-book-progress');
+  await user.click(screen.getByRole('button', { name: 'Practice dictation' }));
+  await user.click(screen.getByRole('button', { name: 'Start' }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Skip' }));
+  await user.click(screen.getByRole('button', { name: 'Back to Your turn' }));
+  expect(screen.getByRole('textbox', { name: 'Your sentence' })).toHaveValue('I give a cup.');
+  expect(screen.getByRole('status')).toHaveTextContent(giveStory.check.success);
+  expect(localStorage.getItem('basic-english-story-give-a-book-progress')).toBe(before);
+});
+
 it('reads page text, stops on navigation and keeps Chinese help optional', async () => {
   const user = userEvent.setup();
   setup();

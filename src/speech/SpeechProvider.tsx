@@ -15,6 +15,11 @@ type SpeechProviderProps = {
   service?: SpeechService;
 };
 
+export type SpeechRequestOptions = {
+  rate?: SpeechRate;
+  restart?: boolean;
+};
+
 type SpeechContextValue = {
   activeId: string | null;
   activeText: string | null;
@@ -22,13 +27,14 @@ type SpeechContextValue = {
   isSupported: boolean;
   rate: SpeechRate;
   language: SpeechLanguage;
-  speak(text: string, activeId?: string): void;
+  error: { activeId: string; reason: 'playback-failed' } | null;
+  speak(text: string, activeId?: string, options?: SpeechRequestOptions): void;
   stop(): void;
 };
 
 type SpeechUtteranceWithEvents = SpeechUtterance & {
   onend?: () => void;
-  onerror?: () => void;
+  onerror?: (event?: { error?: string }) => void;
 };
 
 const SpeechContext = createContext<SpeechContextValue | null>(null);
@@ -42,6 +48,7 @@ export function SpeechProvider({
 }: SpeechProviderProps) {
   const [activeText, setActiveText] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [error, setError] = useState<SpeechContextValue['error']>(null);
   const activeTextRef = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   const utteranceTokenRef = useRef(0);
@@ -62,10 +69,11 @@ export function SpeechProvider({
     invalidateUtterance();
     service.stop();
     setTrackedActiveSpeech(null, null);
+    setError(null);
   }, [invalidateUtterance, service, setTrackedActiveSpeech]);
 
   const speak = useCallback(
-    (text: string, activeIdForRequest?: string) => {
+    (text: string, activeIdForRequest?: string, options?: SpeechRequestOptions) => {
       const trimmedText = text.trim();
       const requestedActiveId = activeIdForRequest ?? trimmedText;
 
@@ -75,18 +83,24 @@ export function SpeechProvider({
 
       const currentActiveId = activeIdRef.current;
 
-      if (requestedActiveId === currentActiveId) {
+      if (requestedActiveId === currentActiveId && !options?.restart) {
         stop();
         return;
       }
 
+      const utteranceToken = utteranceTokenRef.current + 1;
+      utteranceTokenRef.current = utteranceToken;
+      setError(null);
+      // Invalidate before cancel: some services deliver cancellation synchronously.
       if (currentActiveId) {
         service.stop();
       }
-
-      const utteranceToken = utteranceTokenRef.current + 1;
-      utteranceTokenRef.current = utteranceToken;
-      const utterance = service.speak(trimmedText, rate, language) as SpeechUtteranceWithEvents | null;
+      let utterance: SpeechUtteranceWithEvents | null;
+      try {
+        utterance = service.speak(trimmedText, options?.rate ?? rate, language) as SpeechUtteranceWithEvents | null;
+      } catch {
+        utterance = null;
+      }
 
       if (utterance) {
         const clearIfCurrent = () => {
@@ -96,10 +110,17 @@ export function SpeechProvider({
         };
 
         utterance.onend = clearIfCurrent;
-        utterance.onerror = clearIfCurrent;
+        utterance.onerror = (event) => {
+          if (utteranceTokenRef.current !== utteranceToken) return;
+          clearIfCurrent();
+          if (event?.error !== 'canceled' && event?.error !== 'interrupted') {
+            setError({ activeId: requestedActiveId, reason: 'playback-failed' });
+          }
+        };
         setTrackedActiveSpeech(requestedActiveId, trimmedText);
-      } else if (currentActiveId) {
+      } else {
         setTrackedActiveSpeech(null, null);
+        setError({ activeId: requestedActiveId, reason: 'playback-failed' });
       }
     },
     [enabled, isSupported, language, rate, service, setTrackedActiveSpeech, stop],
@@ -123,8 +144,8 @@ export function SpeechProvider({
   );
 
   const value = useMemo<SpeechContextValue>(() => {
-    return { activeId, activeText, enabled, isSupported, language, rate, speak, stop };
-  }, [activeId, activeText, enabled, isSupported, language, rate, speak, stop]);
+    return { activeId, activeText, enabled, isSupported, language, rate, error, speak, stop };
+  }, [activeId, activeText, enabled, isSupported, language, rate, error, speak, stop]);
 
   return <SpeechContext.Provider value={value}>{children}</SpeechContext.Provider>;
 }
