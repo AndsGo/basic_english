@@ -10,14 +10,18 @@ import { loadStoryProgress, saveStoryProgress } from '../storage/storyProgress';
 import { DictationPractice } from './DictationPractice';
 import { storyDictationItems } from '../content/dictation';
 
-export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech }: {
+export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech, initialDictation = false, onExitDictation, nextStory, isStorySequence = false }: {
   words: Word[];
   showChineseHelp: boolean;
   story?: WordStoryContent;
   onReview?: (word: Word) => Promise<void>;
   onEnableSpeech?: () => void;
+  initialDictation?: boolean;
+  onExitDictation?: () => void;
+  nextStory?: { title: string; open: () => void };
+  isStorySequence?: boolean;
 }) {
-  const [dictation, setDictation] = useState(false);
+  const [dictation, setDictation] = useState(initialDictation);
   const dictationEntry = useRef<HTMLButtonElement>(null);
   const word = words.find((entry) => entry.id === story.wordId);
   const [progress, setProgress] = useState(() => loadStoryProgress(story.id));
@@ -37,9 +41,10 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [pageIndex]);
   useEffect(() => {
+    if (initialDictation) return;
     const saved = loadStoryProgress(story.id);
     saveStoryProgress(story.id, { ...saved, pageIndex: saved.pageIndex !== undefined && saved.pageIndex <= story.pages.length ? saved.pageIndex : 0, lastOpenedAt: new Date().toISOString() });
-  }, [story.id, story.pages.length]);
+  }, [story.id, story.pages.length, initialDictation]);
 
   if (!word) return <p>No stories for these words yet.</p>;
 
@@ -61,7 +66,16 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const dictationItems = storyDictationItems[story.id] ?? [];
   if (dictation) return <DictationPractice source="story" sourceId={story.id} title={story.title}
     items={dictationItems} startItems={dictationItems} showChineseHelp={showChineseHelp} onEnableSpeech={onEnableSpeech}
-    onExit={() => { setDictation(false); requestAnimationFrame(() => dictationEntry.current?.focus()); }}
+    exitLabel={initialDictation ? 'Back to stories' : undefined}
+    onExit={() => { if (initialDictation && onExitDictation) onExitDictation(); else { setDictation(false); requestAnimationFrame(() => dictationEntry.current?.focus()); } }}
+    completionAction={isStorySequence ? <div className="dictation-next-story">{nextStory ? <>
+      <p>Up next: {nextStory.title}</p><Button onClick={() => { stop(); nextStory.open(); }}>Next story</Button>
+    </> : <p>You have reached the last story. Choose another story from the catalog or practise again.</p>}</div> : undefined}
+    renderPicture={item => {
+      const selected = dictationItems.find(entry => entry.id === item.id)!;
+      const picture = story.pages[selected.pageIndex];
+      return <img className="dictation-picture" src={picture.image} alt={picture.alt} width="512" height="512" />;
+    }}
     renderTeaching={item => {
       const selected = dictationItems.find(entry => entry.id === item.id)!;
       return <>

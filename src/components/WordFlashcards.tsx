@@ -105,9 +105,10 @@ export function WordFlashcards({
       {dictation ? <DictationPractice source="flashcards" sourceId="course-words" items={dictationItems}
         startItems={dictationItems.filter(item => startIds.has(item.id)).slice(0, 10)} showChineseHelp={showChineseHelp}
         onEnableSpeech={onEnableSpeech} onExit={() => { setDictation(false); dictationButton.current?.focus(); }}
+        renderPicture={item => imageByWordId[item.id] ? <img className="dictation-picture" src={imageByWordId[item.id]} alt={`${item.text} flashcard illustration`} width="512" height="512" /> : null}
         renderTeaching={item => {
           const word = queue.find(entry => entry.id === item.id)!;
-          return <DictationWordTeaching key={word.id} word={word} image={imageByWordId[word.id]} showChineseHelp={showChineseHelp} onKnow={onKnow} onReview={onReview} />;
+          return <DictationWordTeaching key={word.id} word={word} showChineseHelp={showChineseHelp} onKnow={onKnow} onReview={onReview} />;
         }} /> : <>
       <div className="flashcard-toolbar">
         <span>
@@ -190,8 +191,8 @@ export function WordFlashcards({
   );
 }
 
-function DictationWordTeaching({ word, image, showChineseHelp, onKnow, onReview }: {
-  word: Word; image?: string; showChineseHelp: boolean;
+function DictationWordTeaching({ word, showChineseHelp, onKnow, onReview }: {
+  word: Word; showChineseHelp: boolean;
   onKnow: (word: Word) => void | Promise<void>; onReview: (word: Word) => void | Promise<void>;
 }) {
   const [feedback, setFeedback] = useState('');
@@ -212,10 +213,9 @@ function DictationWordTeaching({ word, image, showChineseHelp, onKnow, onReview 
     <p>{word.definition}</p><p>{word.example}</p>
     {showChineseHelp && <p lang="zh" className="muted">{word.chinese}</p>}
     <div className="dictation-artwork">
-      {frequency ? <FrequencyVisual presentation={frequency} image={image} /> :
-        order ? <OrderVisual presentation={order} image={image} word={word.text} /> :
-          truth ? <TruthVisual presentation={truth} image={image} /> :
-            image && <img src={image} alt={`${word.text} flashcard illustration`} width="512" height="512" />}
+      {frequency ? <FrequencyVisual presentation={frequency} /> :
+        order ? <OrderVisual presentation={order} word={word.text} /> :
+          truth ? <TruthVisual presentation={truth} /> : null}
     </div>
     <div className="dictation-actions"><Button variant="secondary" disabled={saving} onClick={() => void save('review')}>Add to review</Button>
       <Button variant="secondary" disabled={saving} onClick={() => void save('known')}>I know this</Button></div>

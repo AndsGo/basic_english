@@ -52,84 +52,32 @@ Object.assign(wordDictationRules, {
   plough: { acceptedAlternatives: ['plow'] },
 });
 
-// Each index below was reviewed as one complete, manageable sentence. Reading
-// pages containing multiple sentences are not automatically split at runtime.
-const selectedPages: Record<string, number[]> = {
-  'story-01-friend': [3], // Avoid unfamiliar proper-name spellings in audio-only practice.
-  'under-the-chair': [0, 1, 2, 3],
-  'give-a-book': [1, 2],
-  'story-04-enough': [0, 2, 3],
-  'story-05-left': [0, 1, 2, 3],
-  'story-06-repeat': [0, 2],
-  'story-07-rest': [0, 2, 3],
-  'story-08-family': [0, 2, 3],
-  'story-09-rain': [0, 1, 2, 3],
-  'story-10-record': [0, 1, 2, 3],
-  'because-my-friend-is-happy': [0, 1, 2, 3],
-  'story-12-will': [0, 1, 2],
-  'story-13-cat': [0, 1, 2, 3],
-  'story-14-cloth': [0, 1, 2],
-  'story-15-middle': [0, 1, 2, 3],
-  'story-16-equal': [2, 3], // Avoid asking learners to guess digit versus word notation.
-  'story-17-shade': [0, 1, 2, 3],
-  'story-18-pocket': [0, 1, 2, 3],
-  'story-19-soup': [0, 1, 2, 3],
-  'story-20-drawer': [0, 1, 2, 3],
-  'story-21-while': [0, 1, 2],
-  'story-22-example': [0, 2, 3],
-  'story-23-selection': [0, 1, 3],
-  'story-24-cause': [1, 2],
-  'story-25-purpose': [0, 1, 2, 3],
-  'story-26-loss': [0, 1, 3],
-  'story-27-rule': [0, 1, 2, 3],
-  'story-28-journey': [0, 1, 2, 3],
-  'story-29-group': [1, 3],
-  'story-30-dirty': [0, 1, 2, 3],
-  'story-31-dry': [1, 2, 3],
-  'story-32-art': [0, 1, 2],
-  'story-33-distance': [0, 1, 2, 3],
-  'story-34-growth': [0, 1, 2, 3],
-  'story-35-support': [0, 2],
-  'story-36-opinion': [1],
-  'story-37-river': [0, 1, 2, 3],
-  'story-38-seed': [0, 1, 2, 3],
-  'story-39-across': [0, 1, 2, 3],
-  'story-40-receipt': [0, 1, 2, 3],
-  'story-41-pull': [0, 1, 2],
-  'story-42-solid': [0, 1, 3],
-  'story-43-observation': [0],
-  'story-44-parcel': [0, 2, 3],
-  'story-45-news': [0, 2, 3],
-  'story-46-between': [0, 1, 2],
-  'story-47-slow': [0, 1, 3],
-  'story-48-if': [1, 2],
-  'story-49-thread': [0, 1, 2],
-  'story-50-but': [0, 1, 2, 3],
-  'story-51-so': [0, 1, 2],
-  'story-52-why': [0, 1, 2],
-  'open-the-box': [0, 1, 2, 3],
-};
-
+// Practise every reading page in order, including pages with multiple sentences.
+// New IDs invalidate older curated-subset sessions rather than resuming a short story.
 export const storyDictationItems: Record<string, StoryDictationItem[]> = Object.fromEntries(
-  catalog.filter(story => story.ready && selectedPages[story.id]).map(story => [
+  catalog.filter(story => story.ready).map(story => [
     story.id,
-    selectedPages[story.id].map(pageIndex => ({
-      id: `${story.id}-dictation-page-${pageIndex + 1}`,
+    story.pages.map((page, pageIndex) => ({
+      id: `${story.id}-dictation-full-page-${pageIndex + 1}`,
       pageIndex,
-      text: story.pages[pageIndex].text,
-      chinese: story.pages[pageIndex].chinese,
+      text: page.text,
+      chinese: page.chinese,
     })),
   ]),
 );
 
-// A contextual sentence containing the target word, explicitly selected from
-// a multi-sentence page. Translation applies to this excerpt alone.
-storyDictationItems['story-43-observation'].push({
-  id: 'story-43-observation-dictation-page-1-observation',
-  pageIndex: 1,
-  text: 'That is my observation.',
-  chinese: '这是我的观察。',
-});
+// Audio cannot distinguish digits from their written number words.
+const numberAlternatives: Record<string, string> = {
+  'story-16-equal': 'This table has two cups.',
+  'story-29-group': 'Three persons come to work in the garden.',
+  'story-36-opinion': 'My friend and I look at two cups.',
+  'story-46-between': 'My friend finds it between the two things.',
+  'story-48-if': 'I will do one of two things tomorrow.',
+};
+for (const [storyId, text] of Object.entries(numberAlternatives)) {
+  const item = storyDictationItems[storyId].find(page => /\d/.test(page.text))!;
+  item.acceptedAlternatives = [text];
+}
 
 // The story uses the American form; either regional spelling is acceptable.
 storyDictationItems['story-32-art'][1].acceptedAlternatives = ['I make a picture with colours.'];

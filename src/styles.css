@@ -1651,6 +1651,7 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 .dictation-artwork { max-width: 340px; margin: 16px auto; }
 .dictation-artwork img, .dictation-context > img { display: block; width: 100%; max-width: 300px; height: auto; margin: 16px auto; border-radius: 16px; }
 .dictation-context { line-height: 1.7; }
+.dictation-picture { display: block; width: min(100%, 300px, 30dvh); aspect-ratio: 1; height: auto; object-fit: contain; margin: 16px auto; border-radius: 16px; }
 .word-flashcards > .segmented-control { flex-wrap: wrap; }
 .words-page:has(.dictation-practice), .words-page:has(.dictation-practice) .section-header,
 .words-page:has(.dictation-practice) .word-flashcards { min-width: 0; }

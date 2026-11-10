@@ -1,25 +1,32 @@
 # Dictation content audit
 
-Date: 2026-11-09. Scope: AI editorial review of the 53 ready stories and isolated-word ambiguity rules. Real-device pronunciation checks remain part of release verification.
+Updated: 2026-11-10. Scope: all 53 ready stories and isolated-word ambiguity rules.
 
-## Story coverage
+## Full-story coverage
 
-Every currently ready story has 1–4 selected prompts. The explicit `selectedPages` map in [dictation.ts](../../src/content/dictation.ts) is the per-story inclusion inventory; zero stories are excluded. Page indexes there are zero-based. Selection uses existing source text, not runtime sentence segmentation.
+The earlier 170-prompt selection omitted full-page coverage from 30 stories. Week 1 had only its last page. This did not match the learner expectation of practising a complete story.
 
-All full-page selections contain one complete sentence and reuse that exact page's Chinese translation. All prompts are at most 12 space-separated words. Multi-sentence pages, digit notation, and unnecessary long clauses were omitted. The friend story uses its final sentence to avoid asking a beginner to infer the spelling of Li or Anna from audio.
+Every ready story now uses all four reading pages in order: **53 stories, 212 full-page prompts**. [dictation.ts](../../src/content/dictation.ts) derives each prompt directly from its source page, including the complete English text, corresponding Chinese translation, and page index used to select the illustration. No sentence segmentation, excerpt selection, or omission based on length, names, or numeric notation remains. A page can contain more than one sentence, so the UI labels the count as pages.
 
-The observation story also includes the exact excerpt “That is my observation.” from page 2, with the excerpt-specific Chinese translation “这是我的观察。” It does not reuse the page's first sentence or full-page translation. Quoted speech in repeat/why remains a complete sentence, including attribution, and punctuation is handled by the grading policy.
+Week 1, My new friend:
 
-The art prompt accepts both “I make a picture with colors.” and “I make a picture with colours.” No other story alternatives are inferred. Story context establishes the intended meaning; ordinary word homophones are not interchangeable answers in sentences.
+1. My name is Li.
+2. This is Anna. She is kind.
+3. Anna is my friend.
+4. I study English with my friend.
 
-## Isolated-word review
+The observation story now includes its complete pages and their full translations; its old isolated excerpt is no longer used. No original story prose, illustrations, or translations were changed.
 
-`wordDictationRules` contains explicit exclusions for common homophones and pronunciation-ambiguous headwords. Exclusions apply only to isolated dictation, not Study or contextual sentence practice. This conservative approach avoids rewarding a different meaning as if it were the taught word. Rules also include known English homophone forms outside the current course so newly included forms do not accidentally become unfair prompts.
+## Accepted answers
 
-Regional alternatives are explicitly accepted for behavior/behaviour, color/colour, gray/grey, harbor/harbour, humor/humour, organization/organisation, and plough/plow. Audio alone cannot determine these spellings. Accent-dependent ambiguity and device-specific TTS pronunciation should be checked during real-device QA; add a reviewed exclusion if a prompt cannot be pronounced consistently.
+The five numeric pages in equal, group, opinion, between, and if accept explicitly reviewed written-number equivalents (two or three) in addition to the original digits. The art prompt continues to accept colors/colours. Names retain their original spelling, Li and Anna; the original pictures provide context. Real-device pronunciation remains a separate check.
+
+Isolated-word rules remain unchanged: ambiguous isolated pronunciations are excluded from word dictation, and explicitly reviewed regional spelling alternatives are accepted. These exclusions do not remove story pages.
+
+## Existing sessions
+
+Full-page prompts use new IDs. Old curated-subset sessions are incompatible and show the existing content-change notice with an option to start new practice. This prevents an old one-prompt session being mistaken for a complete story. Course, reading, review, Known, and comprehension records are unchanged.
 
 ## Verification
 
-`npm test -- src/content/dictation.test.ts` passed: 4 tests. Checks cover all ready story IDs, 1–4 items per story, stable unique IDs, narrative order, verbatim source membership, length, absence of digits, sentence boundaries, full-page translation equality, the excerpt translation, ambiguous word exclusions, and explicit spelling alternatives.
-
-No new English teaching sentences were authored: selected prompts remain verbatim existing story content. The existing story vocabulary policy remains applicable. If source pages change, rerun the content checks and editorial review; automatic test success alone does not certify the meaning or pronunciation of revised content.
+Content tests check every ready story against every source page: exactly four ordered, unique prompts; complete English text; matching Chinese translation; Week 1 regression coverage; digit/number-word equivalence; old-session incompatibility; unchanged word exclusions and regional alternatives. Source text equality makes accidental future omissions detectable. UI/browser tests additionally verify four-page completion and continuation to the next story.

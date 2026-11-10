@@ -1,39 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import catalog from './storybookCatalog.json';
 import { storyDictationItems, wordDictationRules } from './dictation';
+import { gradeDictationAnswer } from '../domain/dictation';
+import { loadDictationProgress, saveDictationProgress } from '../storage/dictationProgress';
+import { createDictationSession } from '../domain/dictation';
 
 describe('reviewed dictation content', () => {
-  it('covers every ready story with one to four ordered, unique, verbatim sentences', () => {
+  it('covers every page of every ready story with complete text and matching translation', () => {
     const ready = catalog.filter(story => story.ready);
     expect(Object.keys(storyDictationItems).sort()).toEqual(ready.map(story => story.id).sort());
     const ids = new Set<string>();
     for (const story of ready) {
       const items = storyDictationItems[story.id];
-      expect(items.length, story.id).toBeGreaterThanOrEqual(1);
-      expect(items.length, story.id).toBeLessThanOrEqual(4);
-      expect(items.map(item => item.pageIndex), story.id).toEqual(items.map(item => item.pageIndex).sort((a, b) => a - b));
+      expect(items.length, story.id).toBe(4);
+      expect(items.length, story.id).toBe(story.pages.length);
+      expect(items.map(item => item.pageIndex), story.id).toEqual([0, 1, 2, 3]);
       for (const item of items) {
         expect(ids.has(item.id), item.id).toBe(false);
         ids.add(item.id);
         const page = story.pages[item.pageIndex];
         expect(page, item.id).toBeDefined();
-        expect(page.text, item.id).toContain(item.text);
+        expect(item.text, item.id).toBe(page.text);
         expect(item.text.trim(), item.id).toBe(item.text);
-        expect(item.text.split(/\s+/).length, item.id).toBeLessThanOrEqual(12);
-        expect(item.text, item.id).not.toMatch(/\d/);
         expect(item.text, item.id).toMatch(/[.!?]["']?$/);
-        // Quoted speech may put its question mark before the attribution.
-        expect(item.text.match(/[.!?]/g)?.length, item.id).toBeLessThanOrEqual(item.text.includes('"') ? 2 : 1);
-        if (item.text === page.text) expect(item.chinese, item.id).toBe(page.chinese);
+        expect(item.chinese, item.id).toBe(page.chinese);
       }
     }
   });
 
-  it('uses an excerpt-specific translation for the observation sentence', () => {
-    const item = storyDictationItems['story-43-observation'][1];
-    expect(item.text).toBe('That is my observation.');
-    expect(item.chinese).toBe('这是我的观察。');
-    expect(item.chinese).not.toBe(catalog.find(story => story.id === 'story-43-observation')!.pages[1].chinese);
+  it('includes all four Week 1 pages, including names and both sentences on page two', () => {
+    expect(storyDictationItems['story-01-friend'].map(item => item.text)).toEqual([
+      'My name is Li.', 'This is Anna. She is kind.', 'Anna is my friend.', 'I study English with my friend.',
+    ]);
+  });
+
+  it('accepts spoken number words as well as digits on every numeric page', () => {
+    const numeric = Object.values(storyDictationItems).flat().filter(item => /\d/.test(item.text));
+    expect(numeric).toHaveLength(5);
+    for (const item of numeric) {
+      expect(gradeDictationAnswer(item.text, item)).toBe(true);
+      expect(item.acceptedAlternatives).toHaveLength(1);
+      expect(gradeDictationAnswer(item.acceptedAlternatives![0], item)).toBe(true);
+    }
+  });
+
+  it('does not resume an old one-prompt session as if it covered the full story', () => {
+    const sourceId = 'story-01-friend';
+    const old = createDictationSession({ source: 'story', sourceId, items: [{ id: `${sourceId}-dictation-page-4`, text: 'I study English with my friend.' }] });
+    saveDictationProgress(old);
+    expect(loadDictationProgress('story', sourceId, storyDictationItems[sourceId]).status).toBe('incompatible');
+    localStorage.clear();
   });
 
   it('excludes ambiguous isolated pronunciations without accepting a different taught sense', () => {
