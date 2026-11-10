@@ -23,12 +23,14 @@ export function WordsPage({
   showChineseHelp = false,
   imageByWordId = wordFlashcardImages,
   onProgressChange,
+  onEnableSpeech,
 }: {
   course: Course;
   repository: ProgressRepository;
   showChineseHelp?: boolean;
   imageByWordId?: Partial<Record<string, string>>;
   onProgressChange?: () => void;
+  onEnableSpeech?: () => void;
 }) {
   const [mode, setMode] = useState<WordsMode>('list');
   const [selectedStoryId, setSelectedStoryId] = useState<string>();
@@ -121,7 +123,7 @@ export function WordsPage({
       </div>
       {mode === 'stories' ? (
         <StoryLibrary key={selectedStoryId ?? 'catalog'} stories={availableStories} words={course.words} showChineseHelp={showChineseHelp}
-          initialStoryId={selectedStoryId} onReview={(word) => saveWordMark(word, 'review')} />
+          initialStoryId={selectedStoryId} onReview={(word) => saveWordMark(word, 'review')} onEnableSpeech={onEnableSpeech} />
       ) : mode === 'flashcards' ? (
         <WordFlashcards
           words={course.words}
@@ -129,6 +131,7 @@ export function WordsPage({
           showChineseHelp={showChineseHelp}
           onKnow={(word) => saveWordMark(word, 'known')}
           onReview={(word) => saveWordMark(word, 'review')}
+          onEnableSpeech={onEnableSpeech}
         />
       ) : mode === 'library' ? (
         <div className="basic-library">

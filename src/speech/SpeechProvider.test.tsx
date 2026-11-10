@@ -6,7 +6,7 @@ import { SpeechProvider, useSpeech } from './SpeechProvider';
 
 type TestUtterance = SpeechUtterance & {
   onend?: () => void;
-  onerror?: () => void;
+  onerror?: (event?: { error?: string }) => void;
 };
 
 function createTestService({
@@ -43,6 +43,8 @@ function SpeechProbe() {
       <p>enabled: {String(speech.enabled)}</p>
       <p>supported: {String(speech.isSupported)}</p>
       <p>rate: {speech.rate}</p>
+      <p>error: {speech.error?.activeId ?? 'none'}</p>
+      <button onClick={() => speech.speak('hello', 'hello', { restart: true, rate: 'slow' })}>Replay slowly</button>
       <button onClick={() => speech.speak('  hello  ')}>Speak hello</button>
       <button onClick={() => speech.speak('goodbye')}>Speak goodbye</button>
       <button
@@ -80,6 +82,65 @@ function renderSpeechProvider({
 afterEach(() => cleanup());
 
 describe('SpeechProvider', () => {
+  it('restarts the active request at a temporary rate without changing preferences', async () => {
+    const user = userEvent.setup();
+    const { service } = createTestService();
+    renderSpeechProvider({ service, language: 'en-GB' });
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    await user.click(screen.getByRole('button', { name: 'Replay slowly' }));
+    expect(service.stop).toHaveBeenCalledTimes(1);
+    expect(service.speak).toHaveBeenLastCalledWith('hello', 'slow', 'en-GB');
+    expect(screen.getByText('rate: normal')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Speak goodbye' }));
+    expect(service.speak).toHaveBeenLastCalledWith('goodbye', 'normal', 'en-GB');
+  });
+
+  it('exposes null and thrown playback failures with the request ID and clears them on retry', async () => {
+    const user = userEvent.setup();
+    const { service } = createTestService({ nullTexts: ['hello'] });
+    renderSpeechProvider({ service });
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    expect(screen.getByText('error: hello')).toBeInTheDocument();
+    vi.mocked(service.speak).mockImplementationOnce(() => { throw new Error('Audio unavailable'); });
+    await user.click(screen.getByRole('button', { name: 'Speak goodbye' }));
+    expect(screen.getByText('error: goodbye')).toBeInTheDocument();
+    expect(screen.getByText('active: none')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Speak goodbye' }));
+    expect(screen.getByText('error: none')).toBeInTheDocument();
+    expect(screen.getByText('active: goodbye')).toBeInTheDocument();
+  });
+
+  it('reports current asynchronous errors but ignores canceled and stale utterances', async () => {
+    const user = userEvent.setup();
+    const { service, utterances } = createTestService();
+    renderSpeechProvider({ service });
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    await user.click(screen.getByRole('button', { name: 'Speak goodbye' }));
+    act(() => utterances[0].onerror?.());
+    expect(screen.getByText('active: goodbye')).toBeInTheDocument();
+    expect(screen.getByText('error: none')).toBeInTheDocument();
+    act(() => utterances[1].onerror?.());
+    expect(screen.getByText('error: goodbye')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    act(() => utterances[2].onerror?.({ error: 'canceled' }));
+    expect(screen.getByText('error: none')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    act(() => utterances[3].onerror?.());
+    expect(screen.getByText('error: none')).toBeInTheDocument();
+  });
+
+  it('invalidates a request before synchronous cancellation callbacks', async () => {
+    const user = userEvent.setup();
+    const { service, utterances } = createTestService();
+    renderSpeechProvider({ service });
+    await user.click(screen.getByRole('button', { name: 'Speak hello' }));
+    vi.mocked(service.stop).mockImplementation(() => utterances[0].onerror?.());
+    await user.click(screen.getByRole('button', { name: 'Speak goodbye' }));
+    expect(screen.getByText('error: none')).toBeInTheDocument();
+    expect(screen.getByText('active: goodbye')).toBeInTheDocument();
+  });
+
   it('speaks using configured rate and tracks active text', async () => {
     const user = userEvent.setup();
     const { service, utterances } = createTestService();
