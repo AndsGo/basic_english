@@ -2,6 +2,12 @@
 
 Date: 2026-11-09. Based on the [approved engineering plan](../superpowers/plans/2026-11-09-dictation-implementation.md).
 
+Coverage correction 2026-11-10: all 53 ready stories now use every complete page, four prompts per story (212 total), instead of 170 selected prompts. The audit found 30 stories with incomplete page coverage. Week 1 now covers all four pages, including both sentences on its second page. The UI counts pages rather than sentences; full original translations and images remain aligned. Five numeric pages accept the explicit written-number equivalents as well as digits. New prompt IDs prevent shortened legacy sessions from resuming as complete coverage; users can start fresh when content changed. See the updated content audit for current coverage rules; original implementation counts below are historical.
+
+Update requested 2026-11-10: active dictation now displays the existing flashcard illustration or the selected sentence's story-page image. This supersedes the original image-concealment decision; existing grammar artwork may include the keyword. Answer text, phonetics, translations, and semantic records remain hidden until resolution. Both answer fields now support Enter to check and Ctrl+Enter to replay, with a visible hint; story fields retain Shift+Enter for a newline. IME composition and held-key repeats do not trigger these shortcuts. No artwork is generated or modified.
+
+Further update 2026-11-10: Stories now offers Reading / Dictation modes on the catalog. In Dictation mode, a cover opens practice setup/resume directly without writing reading progress. A completed session offers Next story in the full catalog's existing order (independent of search/status filters), skipping stories without eligible dictation content. The next story opens its own setup/resume screen without overwriting saved attempts or automatically playing audio. At the final eligible story, the summary explains that the sequence has ended; Back to stories returns to the retained catalog mode and filters. The existing Your turn entry remains available.
+
 ## Assignments and workflow
 
 | Owner | Difficulty | Assignment | Review gate |

@@ -24,13 +24,13 @@ it('offers dictation before comprehension and preserves story records across con
   const before = localStorage.getItem(key);
   await user.click(screen.getByRole('button', { name: 'Practice dictation' }));
   await user.click(screen.getByRole('button', { name: 'Start' }));
-  expect(screen.queryByText('My friend has no book.')).not.toBeInTheDocument();
+  expect(screen.queryByText(giveStory.pages[0].text)).not.toBeInTheDocument();
   expect(screen.queryByText('我的朋友没有书。')).not.toBeInTheDocument();
-  expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  expect(screen.getByRole('img')).toHaveAttribute('src', giveStory.pages[0].image);
   expect(screen.queryByText('Reading help')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Show answer' }));
   await user.click(screen.getByRole('button', { name: 'Read this page' }));
-  expect(screen.getByText('My friend has no book.')).toBeInTheDocument();
+  expect(screen.getByText(giveStory.pages[0].text)).toBeInTheDocument();
   expect(screen.getByRole('img')).toBeInTheDocument();
   service.speak.mockClear();
   await user.click(screen.getByRole('button', { name: 'Return to dictation' }));

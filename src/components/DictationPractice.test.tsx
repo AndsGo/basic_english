@@ -86,13 +86,20 @@ it('does not submit during IME composition and supports Enter after composition'
   expect(screen.getByText('Teaching book')).toBeInTheDocument();
 });
 
-it('keeps a sentence Enter as a newline until Check is pressed', async () => {
+it.each([false, true])('checks with Enter and replays with Ctrl+Enter (story=%s)', async (story) => {
   const user = userEvent.setup();
-  setup({ story: true });
+  setup({ story });
   await user.click(screen.getByRole('button', { name: 'Start' }));
-  await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'book{Enter}');
-  expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('book\n');
+  const input = screen.getByRole('textbox', { name: 'Your answer' });
+  await user.type(input, 'book');
+  service.speak.mockClear();
+  await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })); });
+  expect(service.speak).toHaveBeenCalledOnce();
+  expect(service.speak).toHaveBeenLastCalledWith('book', 'normal', 'en-US');
+  expect(input).toHaveValue('book');
   expect(screen.queryByText('Teaching book')).not.toBeInTheDocument();
+  await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  expect(screen.getByText('Teaching book')).toBeInTheDocument();
 });
 
 it('keeps an in-memory draft on storage failure and retries saving it', async () => {

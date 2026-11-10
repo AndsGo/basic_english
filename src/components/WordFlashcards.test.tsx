@@ -61,7 +61,7 @@ describe('WordFlashcards', () => {
     await user.click(screen.getByRole('button', { name: 'Flip' }));
     await user.click(screen.getByRole('button', { name: 'Dictation' }));
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/room.png');
     expect(screen.queryByText('/ruːm/')).not.toBeInTheDocument();
     expect(screen.queryByText('房间')).not.toBeInTheDocument();
     expect(screen.queryByText('My room is small.')).not.toBeInTheDocument();
