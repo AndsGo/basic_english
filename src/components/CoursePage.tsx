@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Button } from './ui/Button';
 import type { Course } from '../domain/types';
 import { deriveCourseDayStates, type CourseDayState } from '../domain/progress';
@@ -29,15 +30,44 @@ export function CoursePage({
     activeReviewDayIds,
   });
   const completedDays = new Set(completedDayIds);
+  const weekRefs = useRef<Record<string, HTMLDetailsElement | null>>({});
+  const currentDay = allDays.find((day) => dayStates[day.id] === 'current');
+  const currentWeek = currentDay ? course.weeks.find((week) => week.id === currentDay.weekId) : undefined;
+
+  const jumpToCurrentWeek = () => {
+    if (!currentWeek) return;
+    const details = weekRefs.current[currentWeek.id];
+    if (!details) return;
+    details.open = true;
+    if (typeof details.scrollIntoView === 'function') {
+      details.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  };
 
   return (
     <section className="panel course-page">
       <p className="eyebrow">Your learning path</p>
       <h2>A year of everyday English</h2>
-      <p className="muted">Course progress: {completedDayIds.length} / {allDays.length} days</p>
-      <p>
-        Review: {reviewCount} {reviewCount === 1 ? 'item' : 'items'}
-      </p>
+      <div className="course-overview-bar">
+        <div>
+          <p className="muted">Course progress: {completedDayIds.length} / {allDays.length} days</p>
+          <p>
+            Review: {reviewCount} {reviewCount === 1 ? 'item' : 'items'}
+          </p>
+        </div>
+        {currentDay && currentWeek && (
+          <div className="course-quick-actions">
+            <Button variant="primary" type="button" onClick={() => onStartDay(currentDay.id)}>
+              Continue Day {currentDay.dayNumber}
+            </Button>
+            {course.weeks.length > 1 && (
+              <Button variant="secondary" type="button" onClick={jumpToCurrentWeek}>
+                Jump to Week {currentWeek.number}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {course.weeks.map((week, weekIndex) => {
         const previousWeeks = course.weeks.slice(0, weekIndex);
         const isWeekLocked = previousWeeks.some((previousWeek) =>
@@ -47,7 +77,14 @@ export function CoursePage({
         const lockedMessage = isWeekLocked ? `Complete Week ${week.number - 1} to unlock ${week.title}.` : undefined;
 
         return (
-          <details className="week-section" key={week.id} open={week.days.some(day => dayStates[day.id] === 'current') || (completedDayIds.length === allDays.length && weekIndex === course.weeks.length - 1)}>
+          <details
+            ref={(node) => {
+              weekRefs.current[week.id] = node;
+            }}
+            className="week-section"
+            key={week.id}
+            open={week.days.some(day => dayStates[day.id] === 'current') || (completedDayIds.length === allDays.length && weekIndex === course.weeks.length - 1)}
+          >
             <summary>
             <h2>
               Week {week.number}: {week.title}

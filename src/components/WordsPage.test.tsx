@@ -265,4 +265,19 @@ describe('WordsPage', () => {
     expect(await repository.listReviewItems('known')).toHaveLength(1);
     expect(screen.getByText('Marked Known')).toBeInTheDocument();
   });
+
+  it('paginates and filters the 900+ course words list by search query and story availability', async () => {
+    const user = userEvent.setup();
+    renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={createRepository()} />);
+
+    expect(screen.getByText(/Showing 120 of \d+ words\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show more words' }));
+    expect(screen.getByText(/Showing 240 of \d+ words\./)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'With story' }));
+    expect(screen.getByRole('button', { name: 'Read a story with give' })).toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search course words' }), 'give');
+    expect(screen.getByRole('button', { name: 'Read a story with give' })).toBeInTheDocument();
+  });
 });

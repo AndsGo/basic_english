@@ -157,5 +157,26 @@ describe('CoursePage', () => {
     const day238Card = screen.getByText('Day 238: Agreement and Respect 7').closest('article');
     expect(day238Card).not.toBeNull();
     expect(within(day238Card!).getByText('Completed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Continue Day/ })).not.toBeInTheDocument();
+  });
+
+  it('offers quick-action buttons to continue the current day or jump to the current week', () => {
+    const onStartDay = vi.fn();
+    const week1DayIds = basicEnglishCourse.weeks[0].days.map((day) => day.id);
+
+    render(
+      <CoursePage
+        course={basicEnglishCourse}
+        completedDayIds={week1DayIds}
+        activeReviewDayIds={[]}
+        reviewCount={0}
+        onStartDay={onStartDay}
+      />,
+    );
+
+    const continueButton = screen.getByRole('button', { name: 'Continue Day 8' });
+    expect(screen.getByRole('button', { name: 'Jump to Week 2' })).toBeInTheDocument();
+    continueButton.click();
+    expect(onStartDay).toHaveBeenCalledWith('day-008');
   });
 });

@@ -78,8 +78,8 @@ input:checked + .ui-choice-mark svg { visibility: visible; }
 .ui-input[readonly] { background: var(--color-surface-muted); }
 .ui-textarea { display: block; resize: vertical; }
 .ui-select-wrap { position: relative; display: block; min-width: 0; }
-.ui-select { appearance: none; padding-right: 40px; }
-.ui-select-wrap > svg { position: absolute; right: 12px; top: 15px; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; pointer-events: none; }
+.ui-select { -webkit-appearance: none; -moz-appearance: none; appearance: none; padding-right: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-select-wrap > svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ui-button { transition: none; } .ui-spinner { animation: none; } }
 @media (forced-colors: active) {
   .ui-button, .ui-input, .ui-choice-row { border-color: ButtonText; }

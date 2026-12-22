@@ -1,6 +1,6 @@
 import { TextArea } from './ui/TextFields';
 import { AnswerOption, Button } from './ui/Button';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { giveStory, type WordStoryContent } from '../content/wordStories';
 import type { Word } from '../domain/types';
 import { useSpeech } from '../speech/SpeechProvider';
@@ -9,8 +9,14 @@ import { SpeechButton } from './SpeechButton';
 import { loadStoryProgress, saveStoryProgress } from '../storage/storyProgress';
 import { DictationPractice } from './DictationPractice';
 import { storyDictationItems } from '../content/dictation';
+import {
+  isArrowCapturableTarget,
+  isImeComposing,
+  isTextEntryTarget,
+  useHorizontalSwipe,
+} from '../utils/interaction';
 
-export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech, initialDictation = false, onExitDictation, nextStory, isStorySequence = false }: {
+export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech, initialDictation = false, onExitDictation, onExitStory, nextStory, isStorySequence = false }: {
   words: Word[];
   showChineseHelp: boolean;
   story?: WordStoryContent;
@@ -18,11 +24,13 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   onEnableSpeech?: () => void;
   initialDictation?: boolean;
   onExitDictation?: () => void;
+  onExitStory?: () => void;
   nextStory?: { title: string; open: () => void };
   isStorySequence?: boolean;
 }) {
   const [dictation, setDictation] = useState(initialDictation);
   const dictationEntry = useRef<HTMLButtonElement>(null);
+  const storySectionRef = useRef<HTMLElement>(null);
   const word = words.find((entry) => entry.id === story.wordId);
   const [progress, setProgress] = useState(() => loadStoryProgress(story.id));
   const [pageIndex, setPageIndex] = useState(() => progress.pageIndex !== undefined && progress.pageIndex <= story.pages.length ? progress.pageIndex : 0);
@@ -54,22 +62,110 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
     saveStoryProgress(story.id, { ...saved, pageIndex: saved.pageIndex !== undefined && saved.pageIndex <= story.pages.length ? saved.pageIndex : 0, lastOpenedAt: new Date().toISOString() });
   }, [story.id, story.pages.length, initialDictation]);
 
-  if (!word) return <p>No stories for these words yet.</p>;
-
   const page = story.pages[pageIndex];
   const isCheck = pageIndex === story.pages.length;
-  const updateProgress = (next: typeof progress) => {
+  const updateProgress = useCallback((next: typeof progress) => {
     setProgress(next);
     return saveStoryProgress(story.id, next);
-  };
-  const moveTo = (index: number, autoRead = false) => {
+  }, [story.id]);
+  const moveTo = useCallback((index: number, autoRead = false) => {
     stop();
     setPageIndex(index);
     if (autoRead && story.pages[index]) {
       speak(story.pages[index].text, 'Read story page');
     }
     updateProgress({ ...progress, read: progress.read || index === story.pages.length, pageIndex: index, lastOpenedAt: new Date().toISOString() });
-  };
+  }, [progress, speak, stop, story.pages, updateProgress]);
+
+  const selectCheckOption = useCallback((index: number) => {
+    const option = story.check.options[index];
+    if (option === undefined) return;
+    setAnswer(index);
+    updateProgress({ ...progress, answer: { question: story.check.prompt, text: option, correct: index === story.check.correctIndex } });
+  }, [progress, story.check.correctIndex, story.check.options, story.check.prompt, updateProgress]);
+
+  useEffect(() => {
+    if (dictation || !word) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+
+      if (event.key === 'Escape') {
+        if (isTextEntryTarget(event.target)) {
+          (event.target as HTMLElement).blur();
+          return;
+        }
+        const openDetails = storySectionRef.current
+          ? Array.from(storySectionRef.current.querySelectorAll<HTMLDetailsElement>('details[open]'))
+          : [];
+        if (openDetails.length > 0) {
+          event.preventDefault();
+          const innermost = openDetails[openDetails.length - 1];
+          innermost.open = false;
+          innermost.querySelector('summary')?.focus();
+          return;
+        }
+        if (onExitStory) {
+          event.preventDefault();
+          stop();
+          onExitStory();
+        }
+        return;
+      }
+
+      if (isTextEntryTarget(event.target) || isArrowCapturableTarget(event.target)) return;
+
+      if (event.key === 'ArrowLeft') {
+        if (pageIndex > 0) {
+          event.preventDefault();
+          if (!event.repeat) moveTo(pageIndex - 1);
+        }
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        if (!isCheck) {
+          event.preventDefault();
+          if (!event.repeat) moveTo(pageIndex + 1, true);
+        }
+        return;
+      }
+
+      if ((event.key === 'r' || event.key === 'R') && !event.repeat) {
+        event.preventDefault();
+        if (isCheck) {
+          speak(story.check.prompt, 'Read story question');
+        } else if (page) {
+          speak(page.text, 'Read story page');
+        }
+        return;
+      }
+
+      if (isCheck && !event.repeat && ['1', '2', '3', '4'].includes(event.key)) {
+        const optionIndex = Number(event.key) - 1;
+        if (optionIndex < story.check.options.length) {
+          event.preventDefault();
+          selectCheckOption(optionIndex);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [dictation, isCheck, moveTo, onExitStory, page, pageIndex, selectCheckOption, speak, stop, story.check.options.length, story.check.prompt, word]);
+
+  const swipeHandlers = useHorizontalSwipe({
+    disabled: dictation || !word,
+    onSwipeLeft: () => {
+      if (!isCheck) moveTo(pageIndex + 1, true);
+    },
+    onSwipeRight: () => {
+      if (pageIndex > 0) moveTo(pageIndex - 1);
+    },
+  });
+
+  if (!word) return <p>No stories for these words yet.</p>;
 
   const dictationItems = storyDictationItems[story.id] ?? [];
   if (dictation) return <DictationPractice source="story" sourceId={story.id} title={story.title}
@@ -106,7 +202,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
     }} />;
 
   return (
-    <section className="word-story" aria-label="Word story">
+    <section ref={storySectionRef} className="word-story" aria-label="Word story">
       <header className="story-heading">
         <div>
           <p className="muted">Week {story.week} · A short story {progress.read && '· Read'}</p>
@@ -139,7 +235,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
         })}
       </details>
       </details>
-      <div ref={contentRef} className={`story-spread${isCheck ? ' story-check' : ''}`} tabIndex={0} role="region" aria-label="Story content">
+      <div ref={contentRef} className={`story-spread${isCheck ? ' story-check' : ''}`} tabIndex={0} role="region" aria-label="Story content" {...swipeHandlers}>
         {!isCheck && <img className="story-image" src={page.image} alt={page.alt} width="512" height="512" />}
         <div className="story-copy" aria-live="polite">
           {isCheck ? (
@@ -150,10 +246,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
               {showChineseHelp && <p className="muted">{story.check.chinese}</p>}
               <div className="story-answers" role="group" aria-label="Story question answers">
                 {story.check.options.map((option, index) => <AnswerOption key={option} type="button"
-                  selected={answer === index} result={index === story.check.correctIndex ? 'correct' : 'retry'} onClick={() => {
-                    setAnswer(index);
-                    updateProgress({ ...progress, answer: { question: story.check.prompt, text: option, correct: index === story.check.correctIndex } });
-                  }}>{option}</AnswerOption>)}
+                  selected={answer === index} result={index === story.check.correctIndex ? 'correct' : 'retry'} onClick={() => selectCheckOption(index)}>{option}</AnswerOption>)}
               </div>
               {answer !== null && <p role="status">{answer === story.check.correctIndex ? story.check.success : story.check.retry}</p>}
               {answer === story.check.correctIndex && <div className="story-practice">
@@ -201,10 +294,23 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
       <nav className="story-navigation" aria-label="Story pages">
         <Button variant="secondary" type="button" disabled={pageIndex === 0} onClick={() => moveTo(pageIndex - 1)}>Previous page</Button>
         <span>{isCheck ? 'Your turn' : `${pageIndex + 1} / ${story.pages.length}`}</span>
-        <Button variant="primary" type="button" onClick={() => {
-          if (isCheck) setAnswer(null);
-          moveTo(isCheck ? 0 : pageIndex + 1, !isCheck);
-        }}>{isCheck ? 'Read again' : pageIndex === story.pages.length - 1 ? 'Finish story' : 'Next page'}</Button>
+        {isCheck && nextStory ? (
+          <div className="story-navigation-end">
+            <Button variant="secondary" type="button" onClick={() => {
+              setAnswer(null);
+              moveTo(0, false);
+            }}>Read again</Button>
+            <Button variant="primary" type="button" title={`Up next: ${nextStory.title}`} onClick={() => {
+              stop();
+              nextStory.open();
+            }}>Next story</Button>
+          </div>
+        ) : (
+          <Button variant="primary" type="button" onClick={() => {
+            if (isCheck) setAnswer(null);
+            moveTo(isCheck ? 0 : pageIndex + 1, !isCheck);
+          }}>{isCheck ? 'Read again' : pageIndex === story.pages.length - 1 ? 'Finish story' : 'Next page'}</Button>
+        )}
       </nav>
     </section>
   );

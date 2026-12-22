@@ -1,5 +1,5 @@
 import { Button } from './ui/Button';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Word } from '../domain/types';
 import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
@@ -12,6 +12,13 @@ import { OrderVisual } from './OrderVisual';
 import { TruthVisual } from './TruthVisual';
 import { DictationPractice } from './DictationPractice';
 import { wordDictationRules } from '../content/dictation';
+import {
+  isArrowCapturableTarget,
+  isImeComposing,
+  isInteractiveControlTarget,
+  isTextEntryTarget,
+  useHorizontalSwipe,
+} from '../utils/interaction';
 
 type FlashcardFeedback = 'review' | 'known' | 'error' | null;
 
@@ -50,6 +57,7 @@ export function WordFlashcards({
   const [isBackVisible, setIsBackVisible] = useState(false);
   const [feedback, setFeedback] = useState<FlashcardFeedback>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const lastSwipeAtRef = useRef(0);
   const safeCurrentIndex = queue.length > 0 ? Math.min(currentIndex, queue.length - 1) : 0;
   const currentWord = queue[safeCurrentIndex];
   const nextWordForPrefetch = queue[safeCurrentIndex + 1];
@@ -66,16 +74,7 @@ export function WordFlashcards({
     .map(word => ({ id: word.id, text: word.text, acceptedAlternatives: wordDictationRules[word.id]?.acceptedAlternatives }));
   const startIds = new Set(queue.slice(safeCurrentIndex).map(word => word.id));
 
-  if (!currentWord) {
-    return <p>No words yet.</p>;
-  }
-
-  const image = imageByWordId[currentWord.id];
-  const frequency = frequencyPresentations[currentWord.id];
-  const order = orderPresentations[currentWord.id];
-  const truth = truthPresentations[currentWord.id];
-
-  const moveTo = (nextIndex: number) => {
+  const moveTo = useCallback((nextIndex: number) => {
     const nextWord = queue[nextIndex];
     if (!nextWord) return;
 
@@ -84,10 +83,10 @@ export function WordFlashcards({
     setFeedback(null);
     // Navigation is a direct user action, so browser speech is allowed to start reliably.
     speak(nextWord.text, `flashcard-auto-${nextWord.id}`);
-  };
+  }, [queue, speak]);
 
-  const save = async (action: 'known' | 'review') => {
-    if (isSaving) return;
+  const save = useCallback(async (action: 'known' | 'review') => {
+    if (isSaving || !currentWord) return;
 
     setIsSaving(true);
 
@@ -104,6 +103,97 @@ export function WordFlashcards({
     } finally {
       setIsSaving(false);
     }
+  }, [currentWord, isSaving, onKnow, onReview]);
+
+  useEffect(() => {
+    if (dictation || !currentWord) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (isTextEntryTarget(event.target)) return;
+
+      if (event.key === ' ') {
+        if (isInteractiveControlTarget(event.target) || isSaving) return;
+        event.preventDefault();
+        if (!event.repeat) setIsBackVisible((current) => !current);
+        return;
+      }
+
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        if (isArrowCapturableTarget(event.target) || isSaving) return;
+        event.preventDefault();
+        if (!event.repeat) setIsBackVisible((current) => !current);
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        if (isArrowCapturableTarget(event.target) || isSaving || safeCurrentIndex <= 0) return;
+        event.preventDefault();
+        if (!event.repeat) moveTo(safeCurrentIndex - 1);
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        if (isArrowCapturableTarget(event.target) || isSaving || safeCurrentIndex >= queue.length - 1) return;
+        event.preventDefault();
+        if (!event.repeat) moveTo(safeCurrentIndex + 1);
+        return;
+      }
+
+      if ((event.key === 'r' || event.key === 'R') && !event.repeat) {
+        event.preventDefault();
+        speak(currentWord.text, `flashcard-shortcut-${currentWord.id}`);
+        return;
+      }
+
+      if (event.key === '1' && !event.repeat && !isSaving) {
+        event.preventDefault();
+        void save('review');
+        return;
+      }
+
+      if (event.key === '2' && !event.repeat && !isSaving) {
+        event.preventDefault();
+        void save('known');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentWord, dictation, isSaving, moveTo, queue.length, safeCurrentIndex, save, speak]);
+
+  const swipeHandlers = useHorizontalSwipe({
+    disabled: dictation || isSaving,
+    onSwipeLeft: () => {
+      if (safeCurrentIndex < queue.length - 1) {
+        lastSwipeAtRef.current = Date.now();
+        moveTo(safeCurrentIndex + 1);
+      }
+    },
+    onSwipeRight: () => {
+      if (safeCurrentIndex > 0) {
+        lastSwipeAtRef.current = Date.now();
+        moveTo(safeCurrentIndex - 1);
+      }
+    },
+  });
+
+  if (!currentWord) {
+    return <p>No words yet.</p>;
+  }
+
+  const image = imageByWordId[currentWord.id];
+  const frequency = frequencyPresentations[currentWord.id];
+  const order = orderPresentations[currentWord.id];
+  const truth = truthPresentations[currentWord.id];
+
+  const handleCardSurfaceClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (isSaving) return;
+    if (Date.now() - lastSwipeAtRef.current < 400) return;
+    if (isInteractiveControlTarget(event.target)) return;
+    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
+    setIsBackVisible((current) => !current);
   };
 
   return (
@@ -121,11 +211,16 @@ export function WordFlashcards({
           return <DictationWordTeaching key={word.id} word={word} showChineseHelp={showChineseHelp} onKnow={onKnow} onReview={onReview} />;
         }} /> : <>
       <div className="flashcard-toolbar">
+        <span className="flashcard-gesture-hint muted">Tap card or Space to flip · Swipe or ← →</span>
         <span>
           {safeCurrentIndex + 1} / {queue.length}
         </span>
       </div>
-      <article className="flashcard">
+      <article
+        className="flashcard"
+        onClick={handleCardSurfaceClick}
+        {...swipeHandlers}
+      >
         {!isBackVisible ? (
           <div className="flashcard-front">
             {frequency ? (

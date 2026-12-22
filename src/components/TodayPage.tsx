@@ -49,6 +49,7 @@ import { SkillPilotPanel } from './SkillPilotPanel';
 import { skillLessonsByDayId } from '../content/skillLessons';
 import { capabilityChecksByDayId } from '../content/capabilityChecks';
 import { CapabilityCheckPanel } from './CapabilityCheckPanel';
+import { isImeComposing, isInteractiveControlTarget, useMobileTextFocus } from '../utils/interaction';
 
 const emptyScenarioCapabilities: ScenarioCapability[] = [];
 
@@ -213,9 +214,11 @@ export function TodayPage({
   const [isAdvancing, setIsAdvancing] = useState(false);
   const selectedDayIdRef = useRef(selectedDayId);
   const todayTopRef = useRef<HTMLElement | null>(null);
+  const stepPanelRef = useRef<HTMLDivElement | null>(null);
   const previousStepPositionRef = useRef({ dayId: day.id, step: dayProgress.currentStep });
   const outputSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const masteryRefreshVersion = useRef(0);
+  const isMobileTextFocused = useMobileTextFocus();
   const { stop: stopSpeech } = useSpeech();
   const words = useMemo(() => course.words.filter((word) => day.wordIds.includes(word.id)), [course.words, day.wordIds]);
   const patterns = useMemo(() => course.patterns.filter((pattern) => day.patternIds.includes(pattern.id)), [course.patterns, day.patternIds]);
@@ -398,6 +401,20 @@ export function TodayPage({
     };
   }, [course.contentVersion, day.id, repository, sceneGoal, pictureTask?.id]);
 
+  const wordLabels = useMemo(
+    () => Object.fromEntries(words.map((word) => [word.id, word.text])),
+    [words],
+  );
+  const drillCompletionOptions = useMemo(() => {
+    const requiredTokenCounts: Record<string, number> = {};
+    for (const exercise of drillExercises) {
+      if (exercise.type === 'sentence_order') {
+        requiredTokenCounts[exercise.id] = exercise.tokens.length;
+      }
+    }
+    return { concise: true, requiredTokenCounts };
+  }, [drillExercises]);
+
   const currentGate = useMemo(() => {
     if (currentStep === 'mastery-review') {
       return isMasteryReviewComplete && isCapabilityCheckComplete
@@ -410,10 +427,10 @@ export function TodayPage({
             ],
           };
     }
-    if (currentStep === 'words') return getWordsCompletion(day.wordIds, wordMarks);
-    if (currentStep === 'patterns') return getPatternsCompletion(day.patternIds, practicedPatternIds);
-    if (currentStep === 'drills') return getDrillsCompletion(drillExercises.map((exercise) => exercise.id), drillAnswers);
-    if (currentStep === 'translate') return getTranslationCompletion(translationExercises.map((exercise) => exercise.id), translationDrafts);
+    if (currentStep === 'words') return getWordsCompletion(day.wordIds, wordMarks, wordLabels);
+    if (currentStep === 'patterns') return getPatternsCompletion(day.patternIds, practicedPatternIds, { concise: true });
+    if (currentStep === 'drills') return getDrillsCompletion(drillExercises.map((exercise) => exercise.id), drillAnswers, drillCompletionOptions);
+    if (currentStep === 'translate') return getTranslationCompletion(translationExercises.map((exercise) => exercise.id), translationDrafts, { concise: true });
     if (currentStep === 'scene-remix') {
       if (!remixTask) return { isComplete: true, missingRequirements: [] };
       return isSceneRemixSubmitted
@@ -448,6 +465,8 @@ export function TodayPage({
     pictureDescriptionDraft.checkedAt,
     isMasteryReviewComplete,
     isCapabilityCheckComplete,
+    wordLabels,
+    drillCompletionOptions,
   ]);
 
   const nextDay = useMemo(() => allDays[allDays.findIndex((courseDay) => courseDay.id === day.id) + 1], [allDays, day.id]);
@@ -704,6 +723,27 @@ export function TodayPage({
   const hasStickyNext = currentStep !== 'done';
 
   useEffect(() => {
+    if (!hasStickyNext || isHydrating || isAdvancing || !currentGate.isComplete) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event) || event.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (event.key !== 'Enter') return;
+
+      const hasPrimaryModifier = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+      const isPlainIdleEnter = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !isInteractiveControlTarget(event.target);
+
+      if (hasPrimaryModifier || isPlainIdleEnter) {
+        event.preventDefault();
+        void moveNext();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  useEffect(() => {
     if (isHydrating) {
       previousStepPositionRef.current = { dayId: day.id, step: currentStep };
       return;
@@ -713,8 +753,10 @@ export function TodayPage({
     previousStepPositionRef.current = { dayId: day.id, step: currentStep };
     if (previous.dayId === day.id && previous.step === currentStep) return;
 
-    if (typeof todayTopRef.current?.scrollIntoView !== 'function') return;
-    todayTopRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const isSameDayAdvance = previous.dayId === day.id && currentStep !== 'mastery-review' && currentStep !== 'done';
+    const scrollTarget = isSameDayAdvance ? (stepPanelRef.current ?? todayTopRef.current) : todayTopRef.current;
+    if (typeof scrollTarget?.scrollIntoView !== 'function') return;
+    scrollTarget.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [currentStep, day.id, isHydrating]);
 
   useEffect(
@@ -724,8 +766,16 @@ export function TodayPage({
     [stopSpeech],
   );
 
+  const todayClassName = [
+    'today',
+    hasStickyNext ? 'today--with-sticky-next' : '',
+    isMobileTextFocused ? 'today--keyboard-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <section ref={todayTopRef} className={hasStickyNext ? 'today today--with-sticky-next' : 'today'}>
+    <section ref={todayTopRef} className={todayClassName}>
       <div className="today-header panel">
         <p className="eyebrow">Week {currentWeek.number} / Day {day.dayNumber}</p>
         <h2>{day.title}</h2>
@@ -735,7 +785,7 @@ export function TodayPage({
         <Stepper currentStep={currentStep} />
       </div>
 
-      <div className="panel today-step-panel">
+      <div ref={stepPanelRef} className="panel today-step-panel">
         {isHydrating ? (
           <section>
             <h3>Loading today...</h3>

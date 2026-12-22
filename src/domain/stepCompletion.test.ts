@@ -28,6 +28,16 @@ describe('step completion gates', () => {
     expect(getDrillsCompletion(['a', 'b'], { a: 'answer', b: ['I', 'am'] }).isComplete).toBe(true);
     expect(getDrillsCompletion(['a'], { a: '   ' }).isComplete).toBe(false);
     expect(getDrillsCompletion(['a'], { a: [] }).isComplete).toBe(false);
+    expect(
+      getDrillsCompletion(
+        ['order-1'],
+        { 'order-1': ['I', 'am'] },
+        { concise: true, requiredTokenCounts: { 'order-1': 4 } },
+      ),
+    ).toEqual({
+      isComplete: false,
+      missingRequirements: ['Place all words in order (2/4 placed).'],
+    });
   });
 
   it('requires translation answer and self-mark', () => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -324,5 +324,44 @@ describe('WordFlashcards', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not save. Try again.');
+  });
+
+  it('supports tapping the card surface to flip, keyboard shortcuts (Space, ArrowLeft/Right, R, 1, 2), and horizontal swipe', async () => {
+    const user = userEvent.setup();
+    const onKnow = vi.fn().mockResolvedValue(undefined);
+    const onReview = vi.fn().mockResolvedValue(undefined);
+    renderWithSpeech(
+      <WordFlashcards words={words} imageByWordId={{ room: '/room.png' }} onKnow={onKnow} onReview={onReview} />,
+    );
+
+    const card = screen.getByRole('article');
+    // Tap surface flips to back
+    await user.click(card);
+    expect(screen.getByText('a part of a house')).toBeInTheDocument();
+
+    // Space flips back to front
+    await user.keyboard(' ');
+    expect(screen.queryByText('a part of a house')).not.toBeInTheDocument();
+
+    // R replays current word audio
+    await user.keyboard('r');
+    expect(speechService.speak).toHaveBeenLastCalledWith('room', 'normal', 'en-US');
+
+    // Key 1 marks Add to review directly
+    await user.keyboard('1');
+    expect(onReview).toHaveBeenCalledWith(words[1]);
+
+    // ArrowRight moves to next card
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('heading', { name: 'name' })).toBeInTheDocument();
+
+    // Key 2 marks Known
+    await user.keyboard('2');
+    expect(onKnow).toHaveBeenCalledWith(words[0]);
+
+    // Horizontal swipe right returns to previous card
+    fireEvent.touchStart(screen.getByRole('article'), { touches: [{ clientX: 90, clientY: 180 }] });
+    fireEvent.touchEnd(screen.getByRole('article'), { changedTouches: [{ clientX: 210, clientY: 184 }] });
+    expect(screen.getByRole('heading', { name: 'room' })).toBeInTheDocument();
   });
 });

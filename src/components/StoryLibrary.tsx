@@ -29,8 +29,14 @@ export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, 
   const selected = stories.find(story => story.id === selectedId);
   const target = words.find(word => word.id === selected?.wordId);
   const returnToCatalog = () => { setSelectedId(undefined); setReading(false); };
-  const nextDictationStory = stories.slice(stories.findIndex(story => story.id === selectedId) + 1)
-    .find(story => storyDictationItems[story.id]?.length && words.some(word => word.id === story.wordId));
+  const selectedIndex = stories.findIndex(story => story.id === selectedId);
+  const nextReadingStory = selectedIndex >= 0
+    ? stories.slice(selectedIndex + 1).find(story => words.some(word => word.id === story.wordId))
+    : undefined;
+  const nextDictationStory = selectedIndex >= 0
+    ? stories.slice(selectedIndex + 1).find(story => storyDictationItems[story.id]?.length && words.some(word => word.id === story.wordId))
+    : undefined;
+  const activeNextStory = mode === 'dictation' ? nextDictationStory : nextReadingStory;
   useLayoutEffect(() => {
     if (!selectedId && openedCard.current) {
       window.scrollTo(0, catalogScroll.current);
@@ -48,8 +54,8 @@ export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, 
           </Select>}
       </div>
       {reading ? <WordStory key={`${selected.id}-${mode}`} story={selected} words={words} showChineseHelp={showChineseHelp} onReview={onReview} onEnableSpeech={onEnableSpeech}
-        initialDictation={mode === 'dictation'} onExitDictation={returnToCatalog} isStorySequence
-        nextStory={nextDictationStory ? { title: nextDictationStory.title, open: () => { setMode('dictation'); setSelectedId(nextDictationStory.id); setReading(true); } } : undefined} /> :
+        initialDictation={mode === 'dictation'} onExitDictation={returnToCatalog} onExitStory={returnToCatalog} isStorySequence
+        nextStory={activeNextStory ? { title: activeNextStory.title, open: () => { setSelectedId(activeNextStory.id); setReading(true); } } : undefined} /> :
         <section className="story-intro" aria-label="Before reading">
           <img src={selected.pages[0].image} alt={selected.pages[0].alt} width="512" height="512" />
           <div>

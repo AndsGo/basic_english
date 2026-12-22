@@ -27,33 +27,109 @@ function hasAnswerInput(answer: ExerciseAnswer | undefined): answer is ExerciseA
   return answer.length > 0;
 }
 
-export function getWordsCompletion(wordIds: string[], marks: Record<string, WordMark | undefined>): CompletionGate {
+export function getWordsCompletion(
+  wordIds: string[],
+  marks: Record<string, WordMark | undefined>,
+  wordLabels?: Record<string, string>,
+): CompletionGate {
   const missing = wordIds.filter((wordId) => !marks[wordId]);
-  return done(missing.map((wordId) => `Mark ${wordId} as "I know this" or "Add to review".`));
+  return done(missing.map((wordId) => `Mark ${wordLabels?.[wordId] ?? wordId} as "I know this" or "Add to review".`));
 }
 
-export function getPatternsCompletion(patternIds: string[], practicedPatternIds: Set<string>): CompletionGate {
+export function getPatternsCompletion(
+  patternIds: string[],
+  practicedPatternIds: Set<string>,
+  options?: { concise?: boolean },
+): CompletionGate {
   const missing = patternIds.filter((patternId) => !practicedPatternIds.has(patternId));
+  if (missing.length === 0) return done([]);
+  if (options?.concise) {
+    return done([
+      missing.length === 1
+        ? 'Practice 1 remaining pattern to continue.'
+        : `Practice ${missing.length} remaining patterns to continue.`,
+    ]);
+  }
   return done(missing.map((patternId) => `Practice ${patternId}.`));
 }
 
 export function getDrillsCompletion(
   exerciseIds: string[],
   answers: Record<string, ExerciseAnswer | undefined>,
+  options?: {
+    concise?: boolean;
+    requiredTokenCounts?: Record<string, number>;
+  },
 ): CompletionGate {
-  const missing = exerciseIds.filter((exerciseId) => !hasAnswerInput(answers[exerciseId]));
-  return done(missing.map((exerciseId) => `Answer ${exerciseId}.`));
+  const missingIds: string[] = [];
+  let partialOrderPrompt: string | undefined;
+
+  for (const exerciseId of exerciseIds) {
+    const answer = answers[exerciseId];
+    const requiredTokens = options?.requiredTokenCounts?.[exerciseId];
+
+    if (requiredTokens !== undefined) {
+      const placedCount = Array.isArray(answer) ? answer.length : 0;
+      if (placedCount < requiredTokens) {
+        missingIds.push(exerciseId);
+        if (placedCount > 0 && !partialOrderPrompt) {
+          partialOrderPrompt = `Place all words in order (${placedCount}/${requiredTokens} placed).`;
+        }
+      }
+      continue;
+    }
+
+    if (!hasAnswerInput(answer)) {
+      missingIds.push(exerciseId);
+    }
+  }
+
+  if (missingIds.length === 0) return done([]);
+  if (options?.concise) {
+    const summary =
+      missingIds.length === 1
+        ? partialOrderPrompt ?? 'Complete 1 remaining drill to continue.'
+        : `Complete ${missingIds.length} remaining drills to continue.`;
+    return done([summary]);
+  }
+  return done(missingIds.map((exerciseId) => `Answer ${exerciseId}.`));
 }
 
 export function getTranslationCompletion(
   exerciseIds: string[],
   drafts: Record<string, TranslationDraft | undefined>,
+  options?: { concise?: boolean },
 ): CompletionGate {
   const missing: string[] = [];
+  let missingTranslationCount = 0;
+  let missingSelfMarkCount = 0;
+
   for (const exerciseId of exerciseIds) {
     const draft = drafts[exerciseId];
-    if (!draft?.answer?.trim()) missing.push(`Write an English sentence for ${exerciseId}.`);
-    if (!draft?.selfMark) missing.push(`Self-mark ${exerciseId}.`);
+    if (!draft?.answer?.trim()) {
+      missingTranslationCount += 1;
+      missing.push(`Write an English sentence for ${exerciseId}.`);
+    }
+    if (!draft?.selfMark) {
+      missingSelfMarkCount += 1;
+      missing.push(`Self-mark ${exerciseId}.`);
+    }
+  }
+
+  if (missing.length === 0) return done([]);
+  if (options?.concise) {
+    const conciseMessages: string[] = [];
+    if (missingTranslationCount > 0) {
+      conciseMessages.push(
+        missingTranslationCount === 1
+          ? 'Write your English translation to continue.'
+          : `Write ${missingTranslationCount} remaining translations to continue.`,
+      );
+    }
+    if (missingSelfMarkCount > 0) {
+      conciseMessages.push('Show reference and self-mark your translation to continue.');
+    }
+    return done(conciseMessages);
   }
   return done(missing);
 }

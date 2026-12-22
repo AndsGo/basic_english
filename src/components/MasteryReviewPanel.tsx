@@ -1,10 +1,11 @@
 import { TextField } from './ui/TextFields';
 import { AnswerOption, Button } from './ui/Button';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { applyMasteryAnswer, selectDueMasteryProgress, toLocalDateString, type MasteryProgress } from '../domain/mastery';
 import { buildMasteryQuestion, type MasteryQuestion } from '../domain/masteryQuestions';
 import type { Course } from '../domain/types';
 import type { ProgressRepository } from '../storage/progressRepository';
+import { isImeComposing, isInteractiveControlTarget, isTextEntryTarget } from '../utils/interaction';
 
 type ScheduledQuestion = {
   progress: MasteryProgress;
@@ -84,7 +85,7 @@ export function MasteryReviewPanel({
   const scheduled = questions[position];
   const question = scheduled?.question;
 
-  const submitAnswer = async (answer: string | string[]) => {
+  const submitAnswer = useCallback(async (answer: string | string[]) => {
     if (!scheduled || saving || answered) return;
     if (typeof answer === 'string') setTextAnswer(answer);
 
@@ -121,15 +122,48 @@ export function MasteryReviewPanel({
     } finally {
       setSaving(false);
     }
-  };
+  }, [answered, now, onChange, repository, saving, scheduled]);
 
-  const continueToNext = () => {
+  const continueToNext = useCallback(() => {
     setPosition((current) => current + 1);
     setAnswered(false);
     setFeedback(null);
     setTextAnswer('');
     setOrderedAnswer([]);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (loading || loadError || !question) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (isTextEntryTarget(event.target)) return;
+
+      if (answered && event.key === 'Enter' && !isInteractiveControlTarget(event.target)) {
+        event.preventDefault();
+        continueToNext();
+        return;
+      }
+
+      if (!saving && !answered && question.options && ['1', '2', '3', '4'].includes(event.key)) {
+        const option = question.options[Number(event.key) - 1];
+        if (option !== undefined) {
+          event.preventDefault();
+          void submitAnswer(option);
+        }
+        return;
+      }
+
+      if (!saving && !answered && question.kind === 'pattern_sentence_order' && event.key === 'Backspace' && orderedAnswer.length > 0) {
+        event.preventDefault();
+        setOrderedAnswer((current) => current.slice(0, -1));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [answered, continueToNext, loadError, loading, orderedAnswer.length, question, saving, submitAnswer]);
 
   if (loading) {
     return <section className="mastery-review-panel" aria-busy="true" />;
@@ -177,23 +211,53 @@ export function MasteryReviewPanel({
             event.preventDefault();
             void submitAnswer(textAnswer);
           }}>
-            <TextField label="Your answer" id={`mastery-answer-${question.id}`} value={textAnswer} disabled={controlsDisabled} onChange={(event) => setTextAnswer(event.target.value)} />
+            <TextField label="Your answer" id={`mastery-answer-${question.id}`} autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done" value={textAnswer} disabled={controlsDisabled} onChange={(event) => setTextAnswer(event.target.value)} />
             <Button variant="primary" type="submit" loading={saving} loadingLabel="Saving..." disabled={controlsDisabled || !textAnswer.trim()}>Submit answer</Button>
           </form>
         )}
         {question.kind === 'pattern_sentence_order' && question.tokens && (
           <div className="mastery-review-order">
-            <p>{orderedAnswer.map((index) => question.tokens?.[index]).join(' ')}</p>
-            <div className="mastery-review-options">
+            <div className="selected-sentence-box" aria-label="Selected sentence">
+              {orderedAnswer.length === 0 ? (
+                <span className="muted">Tap words below to build the sentence.</span>
+              ) : (
+                <div className="selected-token-list">
+                  {orderedAnswer.map((tokenIndex, placedPos) => {
+                    const token = question.tokens?.[tokenIndex] ?? '';
+                    return (
+                      <button
+                        type="button"
+                        key={`placed-${tokenIndex}-${placedPos}`}
+                        className="selected-token-chip"
+                        disabled={controlsDisabled}
+                        aria-label={`Remove word ${token}`}
+                        onClick={() => setOrderedAnswer((current) => current.filter((_, idx) => idx !== placedPos))}
+                      >
+                        <span>{token}</span>
+                        <span className="selected-token-remove" aria-hidden="true">×</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="token-pool mastery-review-options">
               {question.tokens.map((token, index) => (
                 <Button variant="secondary" key={`${token}-${index}`} type="button" disabled={controlsDisabled || orderedAnswer.includes(index)} onClick={() => setOrderedAnswer((current) => [...current, index])}>
                   {token}
                 </Button>
               ))}
             </div>
-            <Button variant="primary" type="button" disabled={controlsDisabled || orderedAnswer.length !== question.tokens.length} onClick={() => void submitAnswer(orderedAnswer.map((index) => question.tokens![index]))}>
-              Submit answer
-            </Button>
+            <div className="button-row">
+              {orderedAnswer.length > 0 && !controlsDisabled && (
+                <Button variant="quiet" type="button" onClick={() => setOrderedAnswer((current) => current.slice(0, -1))}>
+                  Undo last word
+                </Button>
+              )}
+              <Button variant="primary" type="button" disabled={controlsDisabled || orderedAnswer.length !== question.tokens.length} onClick={() => void submitAnswer(orderedAnswer.map((index) => question.tokens![index]))}>
+                Submit answer
+              </Button>
+            </div>
           </div>
         )}
       </article>

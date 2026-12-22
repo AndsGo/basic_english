@@ -1,4 +1,4 @@
-import { TextField } from './ui/TextFields';
+import { Select, TextField } from './ui/TextFields';
 import { Button } from './ui/Button';
 import { useMemo, useState } from 'react';
 import { basicEnglishWordList } from '../content/basicEnglish850';
@@ -14,8 +14,10 @@ import { wordStories } from '../content/wordStories';
 
 type WordsMode = 'list' | 'flashcards' | 'library' | 'stories';
 type LibraryFilter = 'all' | 'course' | 'future';
+type ListStoryFilter = 'all' | 'stories';
 
 const LIBRARY_VISIBLE_LIMIT = 120;
+const LIST_VISIBLE_LIMIT = 120;
 
 export function WordsPage({
   course,
@@ -34,11 +36,37 @@ export function WordsPage({
 }) {
   const [mode, setMode] = useState<WordsMode>('list');
   const [selectedStoryId, setSelectedStoryId] = useState<string>();
+  const [listQuery, setListQuery] = useState('');
+  const [listStage, setListStage] = useState('all');
+  const [listStoryFilter, setListStoryFilter] = useState<ListStoryFilter>('all');
+  const [listLimit, setListLimit] = useState(LIST_VISIBLE_LIMIT);
   const [libraryQuery, setLibraryQuery] = useState('');
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('all');
   const [libraryLimit, setLibraryLimit] = useState(LIBRARY_VISIBLE_LIMIT);
-  const availableStories = wordStories.filter((story) => course.words.some((word) => word.id === story.wordId))
-    .sort((left, right) => left.week - right.week || left.courseWeek - right.courseWeek);
+  const availableStories = useMemo(
+    () =>
+      wordStories
+        .filter((story) => course.words.some((word) => word.id === story.wordId))
+        .sort((left, right) => left.week - right.week || left.courseWeek - right.courseWeek),
+    [course.words],
+  );
+  const storyWordIds = useMemo(() => new Set(availableStories.map((story) => story.wordId)), [availableStories]);
+  const normalizedListQuery = listQuery.trim().toLowerCase();
+  const filteredCourseWords = useMemo(
+    () =>
+      course.words.filter((word) => {
+        if (listStoryFilter === 'stories' && !storyWordIds.has(word.id)) return false;
+        if (listStage !== 'all' && Math.ceil(word.weekIntroduced / 13) !== Number(listStage)) return false;
+        if (!normalizedListQuery) return true;
+        return (
+          word.text.toLowerCase().includes(normalizedListQuery) ||
+          word.definition.toLowerCase().includes(normalizedListQuery) ||
+          word.chinese.toLowerCase().includes(normalizedListQuery)
+        );
+      }),
+    [course.words, listStage, listStoryFilter, normalizedListQuery, storyWordIds],
+  );
+  const visibleCourseWords = filteredCourseWords.slice(0, listLimit);
 
   const courseWordByText = useMemo(
     () => new Map(course.words.map((word) => [word.text.toLowerCase(), word])),
@@ -208,29 +236,130 @@ export function WordsPage({
           )}
         </div>
       ) : (
-        <div className="word-bank">
-          {course.words.map((word) => (
-            <article className="word-bank-item" key={word.id}>
-              <strong className="word-heading">
-                <span>{word.text}</span>
-                <PhoneticText value={word.phonetic} />
-                <SpeechButton text={word.text} label={`Read word ${word.text}`} />
-              </strong>
-              <span>
-                {word.definition}
-                <SpeechButton text={word.definition} label={`Read definition for ${word.text}`} />
-              </span>
-              {showChineseHelp && <span>Chinese: {word.chinese}</span>}
-              <small>
-                {word.example}
-                <SpeechButton text={word.example} label={`Read example for ${word.text}`} />
-              </small>
-              {availableStories.filter((story) => story.wordId === word.id).map((story) => <Button variant="secondary" key={story.id} type="button" onClick={() => {
-                setSelectedStoryId(story.id);
-                setMode('stories');
-              }}>Read a story with {word.text}</Button>)}
-            </article>
-          ))}
+        <div className="course-words-list">
+          {course.words.length > 20 && (
+            <>
+              <div className="words-list-controls">
+                <TextField
+                  label="Search words"
+                  type="search"
+                  aria-label="Search course words"
+                  value={listQuery}
+                  onChange={(event) => {
+                    setListQuery(event.target.value);
+                    setListLimit(LIST_VISIBLE_LIMIT);
+                  }}
+                  placeholder="Word, meaning, or Chinese"
+                />
+                <Select
+                  label="Course stage"
+                  value={listStage}
+                  onChange={(event) => {
+                    setListStage(event.target.value);
+                    setListLimit(LIST_VISIBLE_LIMIT);
+                  }}
+                >
+                  <option value="all">All weeks</option>
+                  {[1, 2, 3, 4].map((stage) => (
+                    <option key={stage} value={stage}>
+                      Weeks {(stage - 1) * 13 + 1}–{stage * 13}
+                    </option>
+                  ))}
+                </Select>
+                <div className="segmented-control words-story-filter" aria-label="Course words filter">
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    aria-pressed={listStoryFilter === 'all'}
+                    onClick={() => {
+                      setListStoryFilter('all');
+                      setListLimit(LIST_VISIBLE_LIMIT);
+                    }}
+                  >
+                    All words
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    aria-pressed={listStoryFilter === 'stories'}
+                    onClick={() => {
+                      setListStoryFilter('stories');
+                      setListLimit(LIST_VISIBLE_LIMIT);
+                    }}
+                  >
+                    With story
+                  </Button>
+                </div>
+              </div>
+              <p className="helper-text" role="status">
+                Showing {visibleCourseWords.length} of {filteredCourseWords.length} words.
+              </p>
+            </>
+          )}
+          {visibleCourseWords.length > 0 ? (
+            <div className="word-bank">
+              {visibleCourseWords.map((word) => (
+                <article className="word-bank-item" key={word.id}>
+                  <strong className="word-heading">
+                    <span>{word.text}</span>
+                    <PhoneticText value={word.phonetic} />
+                    <SpeechButton text={word.text} label={`Read word ${word.text}`} />
+                  </strong>
+                  <span>
+                    {word.definition}
+                    <SpeechButton text={word.definition} label={`Read definition for ${word.text}`} />
+                  </span>
+                  {showChineseHelp && <span>Chinese: {word.chinese}</span>}
+                  <small>
+                    {word.example}
+                    <SpeechButton text={word.example} label={`Read example for ${word.text}`} />
+                  </small>
+                  {availableStories.filter((story) => story.wordId === word.id).map((story) => <Button variant="secondary" key={story.id} type="button" onClick={() => {
+                    setSelectedStoryId(story.id);
+                    setMode('stories');
+                  }}>Read a story with {word.text}</Button>)}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="catalog-empty">
+              <p className="muted">No course words match this filter.</p>
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setListQuery('');
+                  setListStage('all');
+                  setListStoryFilter('all');
+                  setListLimit(LIST_VISIBLE_LIMIT);
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+          {(visibleCourseWords.length < filteredCourseWords.length || listLimit > LIST_VISIBLE_LIMIT) && (
+            <div className="words-list-footer">
+              {visibleCourseWords.length < filteredCourseWords.length && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setListLimit((limit) => limit + LIST_VISIBLE_LIMIT)}
+                >
+                  Show more words
+                </Button>
+              )}
+              {visibleCourseWords.length > 24 && (
+                <Button
+                  variant="quiet"
+                  type="button"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                >
+                  Back to top
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

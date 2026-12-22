@@ -298,6 +298,22 @@ describe('App shell', () => {
     expect(screen.queryByRole('radio', { name: 'Australian English' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Canadian English' })).not.toBeInTheDocument();
   });
+
+  it('supports Alt+1..5 global tab shortcuts and ? / Escape keyboard shortcuts dialog', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.keyboard('?');
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+
+    await user.keyboard('{Alt>}5{/Alt}');
+    expect(screen.getByRole('heading', { name: 'My Progress' })).toBeInTheDocument();
+
+    await user.keyboard('{Alt>}2{/Alt}');
+    expect(screen.getByRole('heading', { name: 'A year of everyday English' })).toBeInTheDocument();
+  });
 });
 
 describe('Me capability progress', () => {

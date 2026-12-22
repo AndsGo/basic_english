@@ -1,13 +1,50 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button } from './ui/Button';
+import { isImeComposing, isTextEntryTarget } from '../utils/interaction';
 
 export type TabId = 'today' | 'course' | 'review' | 'words' | 'me';
 
-const tabs: Array<{ id: TabId; label: string }> = [
-  { id: 'today', label: 'Today' },
-  { id: 'course', label: 'Course' },
-  { id: 'review', label: 'Review' },
-  { id: 'words', label: 'Words' },
-  { id: 'me', label: 'Me' },
+const tabs: Array<{ id: TabId; label: string; shortcut: string }> = [
+  { id: 'today', label: 'Today', shortcut: 'Alt+1' },
+  { id: 'course', label: 'Course', shortcut: 'Alt+2' },
+  { id: 'review', label: 'Review', shortcut: 'Alt+3' },
+  { id: 'words', label: 'Words', shortcut: 'Alt+4' },
+  { id: 'me', label: 'Me', shortcut: 'Alt+5' },
+];
+
+const shortcutGroups: Array<{ title: string; items: Array<{ keys: string; action: string }> }> = [
+  {
+    title: 'Navigation',
+    items: [
+      { keys: 'Alt + 1..5', action: 'Switch Today, Course, Review, Words, Me' },
+      { keys: '?', action: 'Open or close keyboard shortcuts' },
+      { keys: 'Esc', action: 'Close open dialog, menu, or story reader' },
+    ],
+  },
+  {
+    title: 'Today & Quizzes',
+    items: [
+      { keys: 'Ctrl / Cmd + Enter', action: 'Continue to next step when complete' },
+      { keys: '1 – 4', action: 'Choose an option in multiple-choice questions' },
+      { keys: 'Backspace', action: 'Undo last placed word in sentence order' },
+    ],
+  },
+  {
+    title: 'Flashcards & Stories',
+    items: [
+      { keys: 'Space / ↑ ↓', action: 'Flip flashcard (or click card surface)' },
+      { keys: '← / →', action: 'Previous or next flashcard / story page' },
+      { keys: 'R', action: 'Replay current word or story page audio' },
+      { keys: '1 / 2', action: 'Add flashcard to review / Mark known' },
+    ],
+  },
+  {
+    title: 'Dictation',
+    items: [
+      { keys: 'Enter', action: 'Check answer or move to next item' },
+      { keys: 'Ctrl + Enter', action: 'Replay dictation audio' },
+    ],
+  },
 ];
 
 interface LayoutProps {
@@ -18,12 +55,83 @@ interface LayoutProps {
 }
 
 export function Layout({ activeTab, onTabChange, reviewCount, children }: LayoutProps) {
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (shortcutsOpen) {
+      closeButtonRef.current?.focus();
+    }
+  }, [shortcutsOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const index = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(event.code);
+        const keyIndex = index >= 0 ? index : ['1', '2', '3', '4', '5'].indexOf(event.key);
+        if (keyIndex >= 0 && tabs[keyIndex]) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+          onTabChange(tabs[keyIndex].id);
+          return;
+        }
+      }
+
+      if (event.key === 'Escape') {
+        if (shortcutsOpen) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+          triggerRef.current?.focus();
+          return;
+        }
+        const openLessonSteps = document.querySelector<HTMLDetailsElement>('details.lesson-steps[open]');
+        if (openLessonSteps) {
+          event.preventDefault();
+          openLessonSteps.open = false;
+          openLessonSteps.querySelector('summary')?.focus();
+        }
+        return;
+      }
+
+      if (
+        event.key === '?' &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !isTextEntryTarget(event.target)
+      ) {
+        event.preventDefault();
+        setShortcutsOpen((open) => !open);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onTabChange, shortcutsOpen]);
+
   return (
     <div className="layout">
       <header className="topbar">
-        <div>
-          <p className="eyebrow">52-week course</p>
-          <h1>Basic English</h1>
+        <div className="topbar-brand">
+          <div>
+            <p className="eyebrow">52-week course</p>
+            <h1>Basic English</h1>
+          </div>
+          <button
+            ref={triggerRef}
+            type="button"
+            className="shortcuts-trigger"
+            aria-label="Keyboard shortcuts"
+            aria-expanded={shortcutsOpen}
+            title="Keyboard shortcuts (?)"
+            onClick={() => setShortcutsOpen((open) => !open)}
+          >
+            <kbd>?</kbd>
+            <span>Shortcuts</span>
+          </button>
         </div>
       </header>
       <main className="page-content">{children}</main>
@@ -34,6 +142,7 @@ export function Layout({ activeTab, onTabChange, reviewCount, children }: Layout
             type="button"
             className={tab.id === activeTab ? 'nav-item active' : 'nav-item'}
             aria-pressed={tab.id === activeTab}
+            title={`${tab.label} (${tab.shortcut})`}
             onClick={() => onTabChange(tab.id)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
@@ -44,6 +153,50 @@ export function Layout({ activeTab, onTabChange, reviewCount, children }: Layout
           </button>
         ))}
       </nav>
+      {shortcutsOpen && (
+        <div
+          className="shortcuts-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setShortcutsOpen(false);
+              triggerRef.current?.focus();
+            }
+          }}
+        >
+          <div className="shortcuts-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-dialog-title">
+            <div className="shortcuts-dialog-header">
+              <h2 id="shortcuts-dialog-title">Keyboard shortcuts</h2>
+              <Button
+                ref={closeButtonRef}
+                variant="quiet"
+                type="button"
+                onClick={() => {
+                  setShortcutsOpen(false);
+                  triggerRef.current?.focus();
+                }}
+              >
+                Close
+              </Button>
+            </div>
+            <div className="shortcuts-grid">
+              {shortcutGroups.map((group) => (
+                <section key={group.title} className="shortcuts-group">
+                  <h3>{group.title}</h3>
+                  <dl>
+                    {group.items.map((item) => (
+                      <div key={item.keys} className="shortcuts-row">
+                        <dt><kbd>{item.keys}</kbd></dt>
+                        <dd>{item.action}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

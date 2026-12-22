@@ -92,7 +92,9 @@ export function DictationPractice({ source, sourceId, title, items, startItems, 
       if (!event.repeat) play(item);
     } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
-      if (!event.repeat && !retryUnchanged) check();
+      if (event.repeat) return;
+      if (resolved) advance();
+      else if (!retryUnchanged) check();
     }
   };
 
@@ -146,11 +148,11 @@ export function DictationPractice({ source, sourceId, title, items, startItems, 
         {!speech.enabled && <div><p>Speech is off. Enable it to hear the prompt.</p>{onEnableSpeech ? <Button variant="secondary" onClick={onEnableSpeech}>Enable speech</Button> : <p>Enable speech in Me settings, then return to this practice.</p>}</div>}
         {!speech.isSupported && <p role="status">Speech is unavailable in this browser. Try a browser with speech support. Your draft is kept.</p>}
         {speech.error?.activeId === audioId && <p role="status">Audio could not play. Try Play audio again. Your answer is still here.</p>}
-        {source === 'story' ? <TextArea label="Your answer" value={state.draft} readOnly={resolved} maxLength={2000} spellCheck={false} autoCorrect="off" autoCapitalize="off"
+        {source === 'story' ? <TextArea label="Your answer" value={state.draft} readOnly={resolved} maxLength={2000} spellCheck={false} autoCorrect="off" autoCapitalize="off" enterKeyHint="done"
           hint="Press Enter to check answer. Press Ctrl+Enter to replay audio." onKeyDown={handleAnswerKey}
           error={emptyError ? 'Type what you hear, or choose Skip.' : undefined}
           onChange={event => { persist(updateDictationDraft(session, event.target.value)); setEmptyError(false); }} /> :
-          <TextField label="Your answer" value={state.draft} readOnly={resolved} maxLength={200} spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off"
+          <TextField label="Your answer" value={state.draft} readOnly={resolved} maxLength={200} spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" enterKeyHint="done"
             hint="Press Enter to check answer. Press Ctrl+Enter to replay audio."
             error={emptyError ? 'Type what you hear, or choose Skip.' : undefined}
             onKeyDown={handleAnswerKey}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { basicEnglishCourse } from '../content/course';
@@ -157,4 +157,49 @@ it.each([-1, 99, '2'])('starts at page one when the stored page is invalid: %s',
   localStorage.setItem('basic-english-story-give-a-book-progress', JSON.stringify({ read: false, pageIndex }));
   setup();
   expect(screen.getByText('1 / 4')).toBeInTheDocument();
+});
+
+it('supports ArrowLeft/Right, R, 1-3, Escape shortcuts, horizontal swipe, and Next story CTA on Your turn', async () => {
+  const user = userEvent.setup();
+  const onExitStory = vi.fn();
+  const openNextStory = vi.fn();
+  render(
+    <SpeechProvider enabled rate="slow" service={service}>
+      <WordStory
+        words={basicEnglishCourse.words}
+        showChineseHelp={false}
+        story={giveStory}
+        onExitStory={onExitStory}
+        nextStory={{ title: 'Where is my bag?', open: openNextStory }}
+      />
+    </SpeechProvider>,
+  );
+
+  // ArrowRight advances to page 2
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByText('2 / 4')).toBeInTheDocument();
+
+  // Horizontal swipe left advances to page 3
+  const spread = screen.getByRole('region', { name: 'Story content' });
+  fireEvent.touchStart(spread, { touches: [{ clientX: 250, clientY: 200 }] });
+  fireEvent.touchEnd(spread, { changedTouches: [{ clientX: 120, clientY: 205 }] });
+  expect(screen.getByText('3 / 4')).toBeInTheDocument();
+
+  // ArrowRight -> page 4 -> Your turn
+  await user.keyboard('{ArrowRight}');
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('heading', { name: 'Your turn' })).toBeInTheDocument();
+
+  // Number key selects check option
+  await user.keyboard(String(giveStory.check.correctIndex + 1));
+  expect(screen.getByRole('status')).toHaveTextContent(giveStory.check.success);
+
+  // Next story CTA works alongside Read again
+  expect(screen.getByRole('button', { name: 'Read again' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Next story' }));
+  expect(openNextStory).toHaveBeenCalledTimes(1);
+
+  // Escape exits story reader when no details or input is focused
+  await user.keyboard('{Escape}');
+  expect(onExitStory).toHaveBeenCalledTimes(1);
 });
