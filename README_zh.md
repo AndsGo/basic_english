@@ -6,7 +6,7 @@
 
 **在线体验：**[andsgo.github.io/basic_english](https://andsgo.github.io/basic_english/)
 
-[English README](README.md)
+[English README](README.md) · [版本发布 (Releases)](https://github.com/AndsGo/basic_english/releases) · [绘本课程](docs/storybooks/README.md)
 
 在一个生活小故事里学一个词，再用这个词说一句自己的话。应用将 52 周课程、53 本场景绘本、850 词库与到期复习结合起来。
 
@@ -36,6 +36,7 @@
 - **四种单词学习模式**：课程列表、翻转闪卡、850 词库和 Stories 绘本。
 - **53 本绘本、212 页正文**：每篇重点学习一个词义，顺带复习 3–5 个词，读后完成理解题和自己的表达。
 - **专注阅读**：读前介绍、开启语音时下一页自动朗读、可选中文帮助，以及阅读位置恢复。
+- **美式与英式神经网络真人语音包**：全库预生成 5,844 条 `Kokoro-82M` 高清语音（美音 `2,922` 条 + 英音 `2,922` 条 `.m4a`），100% 覆盖 52 周单词、释义、例句、句型、53 本绘本及听写题，支持 `0.75x` 不变调慢速重播、相邻词卡/绘本页静默预取，以及自定义句子的浏览器原生语音无缝兜底。
 - **句型与输出任务**：把认识的单词转化为可使用的句子。
 - **Today 学习流程**：引导学习者完成下一节实用课程。
 - **复习与掌握度系统**：安排单词、场景和能力点复习。
@@ -169,11 +170,13 @@ Vite 会在终端显示本地访问地址。生产构建使用 `/basic_english/`
 | `npm run audio:check` | 校验静态语音清单覆盖率与音频文件完整性（追加 `-- --strict` 要求 100% 语料覆盖）。 |
 | `npm run assets:webp` | 以质量 90 将 PNG 学习素材转换为 WebP。 |
 
-WebP 转换脚本支持 `--dry-run`、`--overwrite` 和 `--quality <1-100>` 参数，例如：
+WebP 转换脚本支持 `--dry-run`、`--overwrite` 和 `--quality <1-100>` 参数，静态音频构建脚本支持 `--accents`、`--weeks`、`--concurrency` 和 `--force` 参数，例如：
 
 ```bash
 npm run assets:webp -- --dry-run
 npm run assets:webp -- --quality 85 --overwrite
+npm run audio:build -- --accents=us,gb --concurrency=4
+npm run audio:check -- --strict
 ```
 
 ## 数据与浏览器支持

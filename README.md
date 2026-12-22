@@ -36,6 +36,7 @@ These are examples of what you practice, rather than a promise of automatic flue
 - **Four Words modes:** course list, flip flashcards, an 850-word library, and Stories.
 - **53 illustrated storybooks, 212 reading pages:** one target word sense per story, with 3–5 review words, a meaning check, and a personal sentence task.
 - **Focused reading:** a before-reading introduction, automatic next-page narration when speech is enabled, optional Chinese help, and saved reading position.
+- **Neural American & British voice packs:** 5,844 pre-generated `Kokoro-82M` audio clips (`2,922` US + `2,922` UK `.m4a` files) covering all 52 weeks of words, definitions, examples, sentence patterns, 53 storybooks, and dictation prompts, with pitch-preserving `0.75x` slow replay, next-item prefetching, and automatic Web Speech API fallback.
 - **Patterns and output tasks** for turning vocabulary into usable sentences.
 - **Today flow** that guides the learner through the next practical lesson.
 - **Review and mastery scheduling** for words, scenes, and learned capabilities.
@@ -169,11 +170,13 @@ Vite prints the local URL in the terminal. The production build uses `/basic_eng
 | `npm run audio:check` | Verify static audio manifest coverage and file integrity (`-- --strict` requires 100% corpus coverage). |
 | `npm run assets:webp` | Convert PNG learning assets to WebP at quality 90. |
 
-The WebP converter also supports `--dry-run`, `--overwrite`, and `--quality <1-100>`. For example:
+The WebP converter also supports `--dry-run`, `--overwrite`, and `--quality <1-100>`, and the static audio builder supports `--accents`, `--weeks`, `--concurrency`, and `--force`. For example:
 
 ```bash
 npm run assets:webp -- --dry-run
 npm run assets:webp -- --quality 85 --overwrite
+npm run audio:build -- --accents=us,gb --concurrency=4
+npm run audio:check -- --strict
 ```
 
 ## Data and browser support
