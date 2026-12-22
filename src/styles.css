@@ -1709,6 +1709,22 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
   gap: 16px;
 }
 
+.topbar-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topbar-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: block;
+  box-shadow: 0 3px 10px rgba(23, 33, 26, 0.14);
+}
+
 .shortcuts-trigger {
   display: none;
   align-items: center;

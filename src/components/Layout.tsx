@@ -116,9 +116,19 @@ export function Layout({ activeTab, onTabChange, reviewCount, children }: Layout
     <div className="layout">
       <header className="topbar">
         <div className="topbar-brand">
-          <div>
-            <p className="eyebrow">52-week course</p>
-            <h1>Basic English</h1>
+          <div className="topbar-identity">
+            <img
+              className="topbar-logo"
+              src={`${import.meta.env.BASE_URL}favicon-64x64.png`}
+              alt=""
+              width="40"
+              height="40"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="eyebrow">52-week course</p>
+              <h1>Basic English</h1>
+            </div>
           </div>
           <button
             ref={triggerRef}

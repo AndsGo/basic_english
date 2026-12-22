@@ -11,9 +11,9 @@
   "categories": ["education", "books"],
   "icons": [
     {
-      "src": "/basic_english/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/basic_english/favicon-64x64.png",
+      "sizes": "64x64",
+      "type": "image/png",
       "purpose": "any"
     },
     {
