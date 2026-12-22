@@ -706,6 +706,34 @@ export function MePage({
           )}
         </section>
       )}
+
+      <footer className="me-oss-footer" aria-label="About and feedback">
+        <p className="muted">
+          Your progress stays on this device. Free &amp; open-source under the MIT License.
+        </p>
+        {showChineseHelp && (
+          <p lang="zh" className="muted">
+            学习记录仅保存在当前设备本地 · MIT 开源免费项目。
+          </p>
+        )}
+        <div className="me-oss-links">
+          <a
+            href="https://github.com/AndsGo/basic_english"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub Repository
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href="https://github.com/AndsGo/basic_english/issues/new/choose"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Report feedback
+          </a>
+        </div>
+      </footer>
     </section>
   );
 }

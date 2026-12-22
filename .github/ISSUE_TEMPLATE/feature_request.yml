@@ -1,0 +1,19 @@
+name: Feature or Learning Idea
+description: Suggest an improvement to the learning experience, accessibility, or study tools.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What learner problem does this solve?
+      description: Describe the real study friction or need (e.g., "When I switch from my laptop to my phone, I want to move my progress...").
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed experience
+      description: How should this work for a beginner English learner while keeping the interface calm and simple?
+    validations:
+      required: true

@@ -1,0 +1,38 @@
+name: Content, Definition, or Pronunciation Report
+description: Report a typo, unclear definition/example, Chinese translation issue, or US/UK audio pronunciation glitch.
+title: "[Content] "
+labels: ["content"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did you notice this?
+      options:
+        - Word list or Flashcard
+        - Illustrated Storybook (Words -> Stories)
+        - Daily Lesson / Drill (Today)
+        - Voice Pronunciation (US / UK Audio)
+        - Chinese Help Text
+        - Basic English 850 Library
+    validations:
+      required: true
+  - type: input
+    id: item
+    attributes:
+      label: Target Word, Day, or Story Title
+      description: For example, "Week 3 · give", "Day 8: My Room", or "Story: Where is my bag?"
+      placeholder: "e.g. give / Day 8 / Where is my bag?"
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What does it currently show or sound like?
+      placeholder: Describe the typo, confusing phrasing, or pronunciation issue.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested correction or improvement (optional)
+      placeholder: Share how you think it could be clearer for a beginner learner.

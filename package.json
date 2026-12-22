@@ -1,4 +1,31 @@
 {
+  "name": "basic-english",
+  "version": "1.62.0",
+  "description": "Learn practical everyday English with C. K. Ogden's 850 core words through a 52-week scenario course, 53 illustrated storybooks, flashcards, and neural US/UK voices.",
+  "license": "MIT",
+  "homepage": "https://andsgo.github.io/basic_english/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AndsGo/basic_english.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AndsGo/basic_english/issues"
+  },
+  "keywords": [
+    "basic-english",
+    "english-learning",
+    "esl",
+    "language-learning",
+    "flashcards",
+    "storybooks",
+    "local-first",
+    "kokoro-tts",
+    "react",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",

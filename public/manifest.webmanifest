@@ -1,0 +1,32 @@
+{
+  "name": "Basic English 52 Weeks",
+  "short_name": "Basic English",
+  "description": "Learn practical everyday English with Ogden's 850 words, a 52-week course, 53 illustrated stories, and neural US/UK voices.",
+  "start_url": "/basic_english/",
+  "scope": "/basic_english/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7F5EF",
+  "theme_color": "#265C46",
+  "categories": ["education", "books"],
+  "icons": [
+    {
+      "src": "/basic_english/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/basic_english/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/basic_english/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,12 +1,16 @@
 # Basic English 52 周学习应用
 
+[![CI](https://github.com/AndsGo/basic_english/actions/workflows/ci.yml/badge.svg)](https://github.com/AndsGo/basic_english/actions/workflows/ci.yml)
 [![Deploy GitHub Pages](https://github.com/AndsGo/basic_english/actions/workflows/deploy-github-pages.yml/badge.svg)](https://github.com/AndsGo/basic_english/actions/workflows/deploy-github-pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-265C46.svg)](LICENSE)
+
+> **免注册零广告 · 100% 纯本地隐私存储 · 850 核心词 · 53 本插画绘本 · 美/英神经网络真人发音**
 
 一个在浏览器中运行的 Basic English 英语学习应用。它以 C. K. Ogden 的 Basic English 850 词为基础，通过生活场景、可复用句型、听说读写练习，帮助学习者描述日常生活并表达简单想法。
 
 **在线体验：**[andsgo.github.io/basic_english](https://andsgo.github.io/basic_english/)
 
-[English README](README.md) · [版本发布 (Releases)](https://github.com/AndsGo/basic_english/releases) · [绘本课程](docs/storybooks/README.md)
+[English README](README.md) · [版本发布 (Releases)](https://github.com/AndsGo/basic_english/releases) · [绘本课程](docs/storybooks/README.md) · [参与贡献 (Contributing)](CONTRIBUTING.md) · [社区讨论 (Discussions)](https://github.com/AndsGo/basic_english/discussions)
 
 在一个生活小故事里学一个词，再用这个词说一句自己的话。应用将 52 周课程、53 本场景绘本、850 词库与到期复习结合起来。
 

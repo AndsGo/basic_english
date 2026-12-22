@@ -1559,6 +1559,11 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 .me-expressions h3, .capability-outcomes h3 { margin: 0; }
 .settings-section { display: grid; gap: 16px; }
 .me-voice-preview { display: flex; justify-content: flex-start; }
+.me-oss-footer { border-top: 1px solid var(--color-border); padding-top: 20px; display: grid; gap: 6px; font-size: 0.9375rem; }
+.me-oss-footer p { margin: 0; }
+.me-oss-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--color-text-muted); }
+.me-oss-links a { display: inline-flex; align-items: center; min-height: 36px; color: var(--color-accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.me-oss-links a:hover { color: var(--color-primary-hover); }
 .story-library { min-width: 0; }
 .catalog-heading { margin: 0 0 24px; }
 .catalog-heading p { margin: 0 0 12px; }

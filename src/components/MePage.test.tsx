@@ -459,5 +459,13 @@ describe('MePage view switch and Settings controls', () => {
     await user.click(screen.getByRole('button', { name: 'All' }));
     expect(screen.getByText('Turn on reading aloud to hear voice playback.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview voice' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'GitHub Repository' })).toHaveAttribute(
+      'href',
+      'https://github.com/AndsGo/basic_english',
+    );
+    expect(screen.getByRole('link', { name: 'Report feedback' })).toHaveAttribute(
+      'href',
+      'https://github.com/AndsGo/basic_english/issues/new/choose',
+    );
   });
 });

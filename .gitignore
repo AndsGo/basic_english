@@ -3,7 +3,11 @@ dist/
 playwright-report/
 test-results/
 .worktrees/
+.playwright-mcp/
+ux-audit/
 *.tsbuildinfo
 *.log
+.tmp-*
+*.tmp.png
 .env
 .env.*

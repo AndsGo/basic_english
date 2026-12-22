@@ -1,12 +1,16 @@
 # Basic English 52 Weeks
 
+[![CI](https://github.com/AndsGo/basic_english/actions/workflows/ci.yml/badge.svg)](https://github.com/AndsGo/basic_english/actions/workflows/ci.yml)
 [![Deploy GitHub Pages](https://github.com/AndsGo/basic_english/actions/workflows/deploy-github-pages.yml/badge.svg)](https://github.com/AndsGo/basic_english/actions/workflows/deploy-github-pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-265C46.svg)](LICENSE)
+
+> **Free & No Sign-up · 100% Local-First Privacy · 850 Core Words · 53 Illustrated Storybooks · Neural US & UK Voices**
 
 A browser-based Basic English learning application for building the ability to describe daily life and express simple ideas. It uses C. K. Ogden's Basic English 850 words as its foundation, then teaches them through everyday situations, reusable sentence patterns, listening, speaking, reading, and writing practice.
 
-**Try it:** [andsgo.github.io/basic_english](https://andsgo.github.io/basic_english/)
+**Try it live:** [andsgo.github.io/basic_english](https://andsgo.github.io/basic_english/)
 
-[中文说明](README_zh.md) · [Releases](https://github.com/AndsGo/basic_english/releases) · [Story curriculum](docs/storybooks/README.md)
+[中文说明](README_zh.md) · [Releases](https://github.com/AndsGo/basic_english/releases) · [Story curriculum](docs/storybooks/README.md) · [Contributing](CONTRIBUTING.md) · [Discussions](https://github.com/AndsGo/basic_english/discussions)
 
 Learn one word through a little everyday story, then use it in your own sentence. The app combines a structured 52-week course with 53 illustrated books, an 850-word library, and scheduled review.
 

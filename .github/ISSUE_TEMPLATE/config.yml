@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live Application
+    url: https://andsgo.github.io/basic_english/
+    about: Try the latest deployed version of Basic English 52 Weeks in your browser.
+  - name: Community Discussions & Study Notes
+    url: https://github.com/AndsGo/basic_english/discussions
+    about: Ask learning questions, share study progress, or discuss Basic English expressions.
