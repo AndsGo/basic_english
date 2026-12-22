@@ -179,4 +179,23 @@ describe('CoursePage', () => {
     continueButton.click();
     expect(onStartDay).toHaveBeenCalledWith('day-008');
   });
+
+  it('keeps Continue Day 1 and Week 1 open even when Day 1 already has active review items before completion', () => {
+    const onStartDay = vi.fn();
+
+    render(
+      <CoursePage
+        course={basicEnglishCourse}
+        completedDayIds={[]}
+        activeReviewDayIds={['day-001']}
+        reviewCount={2}
+        onStartDay={onStartDay}
+      />,
+    );
+
+    const continueButton = screen.getByRole('button', { name: 'Continue Day 1' });
+    expect(screen.getByRole('button', { name: 'Jump to Week 1' })).toBeInTheDocument();
+    continueButton.click();
+    expect(onStartDay).toHaveBeenCalledWith('day-001');
+  });
 });

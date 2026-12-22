@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Button } from './ui/Button';
 import type { Course } from '../domain/types';
-import { deriveCourseDayStates, type CourseDayState } from '../domain/progress';
+import { deriveCourseDayStates, getCurrentDayId, type CourseDayState } from '../domain/progress';
 
 const dayStateLabels: Record<CourseDayState, string> = {
   completed: 'Completed',
@@ -24,14 +24,17 @@ export function CoursePage({
   onStartDay: (dayId: string) => void;
 }) {
   const allDays = course.weeks.flatMap((week) => week.days);
+  const orderedDayIds = allDays.map((day) => day.id);
   const dayStates = deriveCourseDayStates({
-    orderedDayIds: allDays.map((day) => day.id),
+    orderedDayIds,
     completedDayIds,
     activeReviewDayIds,
   });
   const completedDays = new Set(completedDayIds);
   const weekRefs = useRef<Record<string, HTMLDetailsElement | null>>({});
-  const currentDay = allDays.find((day) => dayStates[day.id] === 'current');
+  const isCourseCompleted = allDays.length > 0 && allDays.every((day) => completedDays.has(day.id));
+  const activeDayId = isCourseCompleted ? undefined : getCurrentDayId(completedDayIds, orderedDayIds);
+  const currentDay = activeDayId ? allDays.find((day) => day.id === activeDayId) : undefined;
   const currentWeek = currentDay ? course.weeks.find((week) => week.id === currentDay.weekId) : undefined;
 
   const jumpToCurrentWeek = () => {
@@ -83,7 +86,7 @@ export function CoursePage({
             }}
             className="week-section"
             key={week.id}
-            open={week.days.some(day => dayStates[day.id] === 'current') || (completedDayIds.length === allDays.length && weekIndex === course.weeks.length - 1)}
+            open={week.id === currentWeek?.id || (isCourseCompleted && weekIndex === course.weeks.length - 1)}
           >
             <summary>
             <h2>
