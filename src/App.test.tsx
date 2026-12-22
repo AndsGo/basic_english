@@ -150,10 +150,9 @@ describe('App shell', () => {
     await user.click(screen.getByRole('button', { name: 'Me' }));
     expect(screen.getByRole('heading', { name: 'My Progress' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'I Can Say' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Next' })).toBeInTheDocument();
-    expect(screen.getByText('No capabilities unlocked yet.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'My Expressions' })).toBeInTheDocument();
     expect(screen.getByText('I can say who I am.')).toBeInTheDocument();
-    expect(screen.getByText('Complete Day 1.')).toBeInTheDocument();
+    expect(screen.getByText('Complete Day 1')).toBeInTheDocument();
   }, 20000);
 
   it('shows a real product title in the top bar instead of a dev placeholder', () => {
@@ -291,16 +290,18 @@ describe('App shell', () => {
 
     await user.click(screen.getByRole('switch', { name: 'Enable reading aloud' }));
     await user.click(screen.getByRole('radio', { name: 'Slow' }));
-    await user.click(screen.getByRole('radio', { name: 'Australian English' }));
+    await user.click(screen.getByRole('radio', { name: 'British English' }));
 
     expect(screen.getByRole('switch', { name: 'Enable reading aloud' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'Slow' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Australian English' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'British English' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: 'Australian English' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Canadian English' })).not.toBeInTheDocument();
   });
 });
 
 describe('Me capability progress', () => {
-  it('does not render empty capability results before progress has loaded', async () => {
+  it('does not render capability results before progress has loaded, then focuses on the next target', async () => {
     const dayProgress = createDeferred<DayProgress[]>();
     const repository = createProgressRepository({
       listDayProgress: vi.fn().mockReturnValue(dayProgress.promise),
@@ -308,13 +309,17 @@ describe('Me capability progress', () => {
 
     render(<MePage course={basicEnglishCourse} repository={repository} scenarioCapabilities={scenarioCapabilities} />);
 
-    expect(screen.queryByText('No capabilities unlocked yet.')).not.toBeInTheDocument();
-    expect(screen.queryByText('Complete Day 1.')).not.toBeInTheDocument();
+    expect(screen.getByText('Loading capabilities...')).toBeInTheDocument();
+    expect(screen.queryByText('Complete Day 1')).not.toBeInTheDocument();
 
     dayProgress.resolve([]);
 
-    expect(await screen.findByText('No capabilities unlocked yet.')).toBeInTheDocument();
-    expect(screen.getByText('Complete Day 1.')).toBeInTheDocument();
+    expect(await screen.findByText(`0 / ${scenarioCapabilities.length} unlocked`)).toBeInTheDocument();
+    expect(screen.getByText('I can say who I am.')).toBeInTheDocument();
+    expect(screen.getByText('Complete Day 1')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `Show all ${scenarioCapabilities.length} capabilities` }),
+    ).toBeInTheDocument();
   });
 
   it('unlocks capabilities for day progress whose current step is done', async () => {
@@ -330,10 +335,9 @@ describe('Me capability progress', () => {
 
     render(<MePage course={basicEnglishCourse} repository={repository} scenarioCapabilities={scenarioCapabilities} />);
 
-    const unlockedHeading = await screen.findByRole('heading', { name: 'Unlocked' });
-    const unlockedSection = unlockedHeading.closest('section');
-    expect(unlockedSection).not.toBeNull();
-    expect(within(unlockedSection!).getByText('I can say who I am.')).toBeInTheDocument();
-    expect(within(unlockedSection!).queryByText('No capabilities unlocked yet.')).not.toBeInTheDocument();
+    expect(await screen.findByText(`1 / ${scenarioCapabilities.length} unlocked`)).toBeInTheDocument();
+    const capabilitySection = screen.getByRole('heading', { name: 'I Can Say' }).closest('section');
+    expect(capabilitySection).not.toBeNull();
+    expect(within(capabilitySection!).getByText('I can say who I am.')).toBeInTheDocument();
   });
 });

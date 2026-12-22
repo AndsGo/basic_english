@@ -1,21 +1,33 @@
+import { Button } from './ui/Button';
 import { RadioGroup, Switch } from './ui/SelectionControls';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getCapabilityStates, getScenarioCapabilityMasteryState } from '../domain/capabilities';
-import { buildDailyLearningInsight, type DailyLearningInsight } from '../domain/dailyLearningInsights';
-import { toLocalDateString, type MasteryProgress, type ScenarioMasteryState } from '../domain/mastery';
+import type { MasteryProgress, ScenarioMasteryState } from '../domain/mastery';
 import type { DayProgress } from '../domain/progress';
 import type { ReviewItem } from '../domain/review';
 import { getCompletedSceneIds } from '../domain/sceneOutput';
 import type { Course, PictureDescribeTask, ScenarioCapability, SceneGoal } from '../domain/types';
+import { useOptionalSpeech } from '../speech/SpeechProvider';
 import type { SpeechLanguage, SpeechRate } from '../speech/speechService';
 import type { ThemePreference } from '../theme';
-import type { PictureDescription, ProgressRepository, ReinforcementPracticeSession, StudyActivity, UserOutput } from '../storage/progressRepository';
+import type {
+  PictureDescription,
+  ProgressRepository,
+  StudyActivity,
+  UserOutput,
+} from '../storage/progressRepository';
 import { SceneMap } from './SceneMap';
+import { SpeechButton } from './SpeechButton';
 import { getLatestCapabilityAttempts, type CapabilityCheckAttempt } from '../domain/capabilityCheck';
-import { capabilityChecksByDayId } from '../content/capabilityChecks';
+import { capabilityChecksByDayId, type CapabilityCheckTask } from '../content/capabilityChecks';
 import { loadStoryProgress } from '../storage/storyProgress';
 
 const DEFAULT_TOTAL_DAY_COUNT = 7;
+const VOICE_PREVIEW_ID = 'me-settings-voice-preview';
+const VOICE_PREVIEW_TEXT = 'My name is Anna. I am from China. I am a student.';
+
+type MeViewMode = 'all' | 'progress' | 'settings';
+type ExpressionFilter = 'all' | 'story' | 'picture' | 'lesson';
 
 function getCurrentStreakDays(activities: StudyActivity[]) {
   const dates = Array.from(new Set(activities.map((activity) => activity.localDate))).sort();
@@ -41,14 +53,6 @@ function formatDayId(dayId: string) {
   return Number.isFinite(dayNumber) ? `Day ${dayNumber}` : dayId;
 }
 
-function formatDayCompletionHint(dayIds: string[]) {
-  const formattedDays = dayIds.map(formatDayId);
-  if (formattedDays.length === 0) return '';
-  if (formattedDays.length === 1) return `Complete ${formattedDays[0]}.`;
-  if (formattedDays.length === 2) return `Complete ${formattedDays[0]} and ${formattedDays[1]}.`;
-  return `Complete ${formattedDays.slice(0, -1).join(', ')}, and ${formattedDays[formattedDays.length - 1]}.`;
-}
-
 function formatScenarioMasteryStatus(status: ScenarioMasteryState['status']) {
   return {
     not_started: 'Not started',
@@ -65,6 +69,18 @@ function getCapabilityNextAction(state: ScenarioMasteryState, missingDayIds: str
   const reviewCount = Math.max(0, state.totalCount - state.verifiedCount);
   return `Review ${reviewCount} item${reviewCount === 1 ? '' : 's'}`;
 }
+
+const capabilityChecksByCapabilityId: Record<string, CapabilityCheckTask> = Object.fromEntries(
+  Object.values(capabilityChecksByDayId)
+    .filter((task): task is CapabilityCheckTask => Boolean(task))
+    .map((task) => [task.capabilityId, task]),
+);
+
+const capabilityResultLabel = {
+  independent: 'Independent',
+  'with-help': 'With help',
+  'practice-again': 'Practice again',
+} as const;
 
 export function MePage({
   repository,
@@ -101,28 +117,38 @@ export function MePage({
   onThemePreferenceChange?: (themePreference: ThemePreference) => void;
   totalDayCount?: number;
 }) {
+  const optionalSpeech = useOptionalSpeech();
+  const [viewMode, setViewMode] = useState<MeViewMode>('all');
+  const [showAllCapabilities, setShowAllCapabilities] = useState(false);
+  const [expressionFilter, setExpressionFilter] = useState<ExpressionFilter>('all');
   const [days, setDays] = useState<DayProgress[]>([]);
   const [outputs, setOutputs] = useState<UserOutput[]>([]);
   const [pictureDescriptions, setPictureDescriptions] = useState<PictureDescription[]>([]);
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [activities, setActivities] = useState<StudyActivity[]>([]);
   const [masteryProgress, setMasteryProgress] = useState<MasteryProgress[]>([]);
-  const [dailyLearningInsight, setDailyLearningInsight] = useState<DailyLearningInsight | undefined>();
-  const [reinforcementSessions, setReinforcementSessions] = useState<ReinforcementPracticeSession[]>([]);
   const [capabilityAttempts, setCapabilityAttempts] = useState<CapabilityCheckAttempt[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [hasLoadedProgress, setHasLoadedProgress] = useState(false);
-  const [storySentences, setStorySentences] = useState<Array<{ id: string; title: string; wordId: string; sentence: string }>>([]);
+  const [storySentences, setStorySentences] = useState<
+    Array<{ id: string; title: string; wordId: string; sentence: string }>
+  >([]);
 
   useEffect(() => {
     let active = true;
     void import('../content/wordStories').then(({ wordStories }) => {
-      if (active) setStorySentences(wordStories.flatMap(story => {
-        const sentence = loadStoryProgress(story.id).sentence;
-        return sentence ? [{ id: story.id, title: story.title, wordId: story.wordId, sentence }] : [];
-      }));
+      if (active) {
+        setStorySentences(
+          wordStories.flatMap((story) => {
+            const sentence = loadStoryProgress(story.id).sentence;
+            return sentence ? [{ id: story.id, title: story.title, wordId: story.wordId, sentence }] : [];
+          }),
+        );
+      }
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -131,7 +157,15 @@ export function MePage({
 
     async function loadProgress() {
       try {
-        const [savedDays, savedOutputs, savedPictureDescriptions, activeReviewItems, savedActivities, savedMasteryProgress, savedCapabilityAttempts] = await Promise.all([
+        const [
+          savedDays,
+          savedOutputs,
+          savedPictureDescriptions,
+          activeReviewItems,
+          savedActivities,
+          savedMasteryProgress,
+          savedCapabilityAttempts,
+        ] = await Promise.all([
           repository.listDayProgress(),
           repository.listUserOutputs(),
           repository.listPictureDescriptions(),
@@ -151,30 +185,6 @@ export function MePage({
         setCapabilityAttempts(savedCapabilityAttempts);
         setLoadError(false);
         setHasLoadedProgress(true);
-
-        try {
-          const localDate = toLocalDateString(new Date());
-          const [masterySession, savedReinforcementSessions] = await Promise.all([
-            repository.getMasteryReviewSession(localDate),
-            repository.listReinforcementPracticeSessions(),
-          ]);
-          if (!isMounted) return;
-          const completedDayIds = savedDays.filter(isCompletedDay).map((day) => day.dayId);
-          setDailyLearningInsight(buildDailyLearningInsight({
-            course,
-            capabilities: scenarioCapabilities ?? [],
-            completedDayIds,
-            masteryProgress: savedMasteryProgress,
-            activeReviewItems,
-            masterySessions: masterySession ? [masterySession] : [],
-            localDate,
-          }));
-          setReinforcementSessions(savedReinforcementSessions);
-        } catch {
-          if (!isMounted) return;
-          setDailyLearningInsight(undefined);
-          setReinforcementSessions([]);
-        }
       } catch {
         if (!isMounted) return;
         setDays([]);
@@ -183,8 +193,6 @@ export function MePage({
         setReviewItems([]);
         setActivities([]);
         setMasteryProgress([]);
-        setDailyLearningInsight(undefined);
-        setReinforcementSessions([]);
         setCapabilityAttempts([]);
         setLoadError(true);
         setHasLoadedProgress(true);
@@ -196,234 +204,508 @@ export function MePage({
     return () => {
       isMounted = false;
     };
-  }, [course, repository, scenarioCapabilities]);
+  }, [repository]);
 
-  const completedDayCount = days.filter(isCompletedDay).length;
-  const currentStreakDays = getCurrentStreakDays(activities);
+  const completedDayIds = useMemo(() => days.filter(isCompletedDay).map((day) => day.dayId), [days]);
+  const completedDayCount = completedDayIds.length;
+  const currentStreakDays = useMemo(() => getCurrentStreakDays(activities), [activities]);
   const hasSettings = Boolean(
-    onShowChineseHelpChange || onReadingEnabledChange || onSpeechRateChange || onSpeechLanguageChange || onThemePreferenceChange,
+    onShowChineseHelpChange ||
+      onReadingEnabledChange ||
+      onSpeechRateChange ||
+      onSpeechLanguageChange ||
+      onThemePreferenceChange,
   );
-  const completedDayIds = days.filter(isCompletedDay).map((day) => day.dayId);
-  const capabilityStates =
-    scenarioCapabilities && hasLoadedProgress && !loadError ? getCapabilityStates(scenarioCapabilities, completedDayIds) : null;
-  const missingNextDayIds =
-    capabilityStates?.next?.unlockedByDayIds.filter((dayId) => !completedDayIds.includes(dayId)) ?? [];
-  const capabilityMasteryStates =
-    scenarioCapabilities && hasLoadedProgress && !loadError
-      ? scenarioCapabilities.map((capability) => ({
-          capability,
-          state: getScenarioCapabilityMasteryState(course, capability, completedDayIds, masteryProgress),
-        }))
-      : null;
-  const sceneGoals = sceneGoalsByDayId ? Object.values(sceneGoalsByDayId).filter((goal): goal is SceneGoal => Boolean(goal)) : [];
+  const supportsCapabilityChecks = Boolean(repository.listCapabilityCheckAttempts);
+  const hasUnifiedCapabilitiesSection = Boolean(scenarioCapabilities || supportsCapabilityChecks);
+
+  const capabilityStates = useMemo(
+    () =>
+      scenarioCapabilities && hasLoadedProgress && !loadError
+        ? getCapabilityStates(scenarioCapabilities, completedDayIds)
+        : null,
+    [completedDayIds, hasLoadedProgress, loadError, scenarioCapabilities],
+  );
+
+  const latestCapabilityAttempts = useMemo(
+    () => getLatestCapabilityAttempts(capabilityAttempts),
+    [capabilityAttempts],
+  );
+  const independentAttempts = useMemo(
+    () => latestCapabilityAttempts.filter((attempt) => attempt.result === 'independent'),
+    [latestCapabilityAttempts],
+  );
+
+  const unifiedCapabilities = useMemo(() => {
+    if (!hasLoadedProgress || loadError) return [];
+    const attemptByCapabilityId = new Map(
+      latestCapabilityAttempts.map((attempt) => [attempt.capabilityId, attempt]),
+    );
+    const seenIds = new Set<string>();
+    const nextTargetId = capabilityStates?.next?.id;
+
+    const rows: Array<{
+      id: string;
+      title: string;
+      checkTitle?: string;
+      attempt?: CapabilityCheckAttempt;
+      state?: ScenarioMasteryState;
+      missingDayIds: string[];
+      isUnlocked: boolean;
+      isNextTarget: boolean;
+    }> = [];
+
+    for (const capability of scenarioCapabilities ?? []) {
+      seenIds.add(capability.id);
+      const attempt = attemptByCapabilityId.get(capability.id);
+      const checkTask =
+        (attempt ? capabilityChecksByDayId[attempt.dayId] : undefined) ??
+        capabilityChecksByCapabilityId[capability.id];
+      const missingDayIds = capability.unlockedByDayIds.filter((dayId) => !completedDayIds.includes(dayId));
+      const state = getScenarioCapabilityMasteryState(
+        course,
+        capability,
+        completedDayIds,
+        masteryProgress,
+      );
+      rows.push({
+        id: capability.id,
+        title: capability.title,
+        checkTitle: checkTask?.title,
+        attempt,
+        state,
+        missingDayIds,
+        isUnlocked: missingDayIds.length === 0,
+        isNextTarget: capability.id === nextTargetId,
+      });
+    }
+
+    for (const attempt of latestCapabilityAttempts) {
+      if (seenIds.has(attempt.capabilityId)) continue;
+      const checkTitle = capabilityChecksByDayId[attempt.dayId]?.title ?? attempt.capabilityId;
+      rows.push({
+        id: attempt.capabilityId,
+        title: checkTitle,
+        checkTitle,
+        attempt,
+        missingDayIds: [],
+        isUnlocked: true,
+        isNextTarget: false,
+      });
+    }
+
+    return rows;
+  }, [
+    capabilityStates?.next?.id,
+    completedDayIds,
+    course,
+    hasLoadedProgress,
+    latestCapabilityAttempts,
+    loadError,
+    masteryProgress,
+    scenarioCapabilities,
+  ]);
+
+  const focusedCapabilities = useMemo(
+    () =>
+      unifiedCapabilities.filter(
+        (item) =>
+          item.isUnlocked ||
+          Boolean(item.attempt) ||
+          Boolean(item.state && item.state.verifiedCount > 0) ||
+          item.isNextTarget,
+      ),
+    [unifiedCapabilities],
+  );
+  const visibleCapabilities = showAllCapabilities ? unifiedCapabilities : focusedCapabilities;
+  const hiddenCapabilityCount = Math.max(0, unifiedCapabilities.length - focusedCapabilities.length);
+
+  const sceneGoals = sceneGoalsByDayId
+    ? Object.values(sceneGoalsByDayId).filter((goal): goal is SceneGoal => Boolean(goal))
+    : [];
   const completedSceneIds = getCompletedSceneIds(days, outputs);
-  const checkedPictureDescriptions = pictureDescriptions.filter((description) => Boolean(description.checkedAt));
-  const latestReinforcementSession = dailyLearningInsight
-    ? reinforcementSessions
-      .filter((session) => session.insightId === dailyLearningInsight.id && session.localDate === dailyLearningInsight.localDate)
-      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0]
-    : undefined;
-  const practiceState = latestReinforcementSession?.status === 'completed'
-    ? 'Practice complete'
-    : latestReinforcementSession?.status === 'skipped'
-      ? 'Practice skipped'
-      : 'Practice available';
-  const latestCapabilityAttempts = getLatestCapabilityAttempts(capabilityAttempts);
-  const independentAttempts = latestCapabilityAttempts.filter((attempt) => attempt.result === 'independent');
-  const capabilityResultLabel = {
-    independent: 'Independent',
-    'with-help': 'With help',
-    'practice-again': 'Practice again',
-  } as const;
+  const checkedPictureDescriptions = useMemo(
+    () => pictureDescriptions.filter((description) => Boolean(description.checkedAt)),
+    [pictureDescriptions],
+  );
+
+  const expressionEntries = useMemo(() => {
+    const storyEntries = storySentences.map((story) => ({
+      key: `story-${story.id}`,
+      kind: 'story' as const,
+      sourceLabel: `Story · ${story.wordId}`,
+      title: story.title,
+      lines: [story.sentence],
+      speakText: story.sentence,
+      badge: undefined as string | undefined,
+    }));
+
+    const pictureEntries = checkedPictureDescriptions.map((description) => {
+      const task = pictureDescribeTasksByDayId[description.dayId];
+      return {
+        key: `picture-${description.dayId}`,
+        kind: 'picture' as const,
+        sourceLabel: formatDayId(description.dayId),
+        title: task?.title ?? description.taskId,
+        lines: [description.text],
+        speakText: description.text,
+        badge: description.feedback?.status,
+      };
+    });
+
+    const lessonEntries = outputs.flatMap((output) => {
+      const sceneLines = output.scene
+        ? [output.scene.sceneText.trim(), output.scene.dialogue.trim()].filter(Boolean)
+        : [];
+      const lines = sceneLines.length > 0 ? sceneLines : [output.text.trim()].filter(Boolean);
+      if (lines.length === 0) return [];
+      return [
+        {
+          key: `lesson-${output.dayId}`,
+          kind: 'lesson' as const,
+          sourceLabel: formatDayId(output.dayId),
+          title: 'Lesson output',
+          lines,
+          speakText: lines.join(' '),
+          badge: undefined as string | undefined,
+        },
+      ];
+    });
+
+    return [...storyEntries, ...pictureEntries, ...lessonEntries];
+  }, [checkedPictureDescriptions, outputs, pictureDescribeTasksByDayId, storySentences]);
+
+  const activeExpressionKinds = useMemo(
+    () => new Set(expressionEntries.map((entry) => entry.kind)),
+    [expressionEntries],
+  );
+  const filteredExpressions = useMemo(
+    () =>
+      expressionFilter === 'all'
+        ? expressionEntries
+        : expressionEntries.filter((entry) => entry.kind === expressionFilter),
+    [expressionEntries, expressionFilter],
+  );
+
+  const effectiveLanguage: SpeechLanguage =
+    speechLanguage === 'en-GB' || speechLanguage === 'en-AU' ? 'en-GB' : 'en-US';
+  const showProgressSections = !hasSettings || viewMode !== 'settings';
+  const showSettingsSection = hasSettings && viewMode !== 'progress';
+  const isPreviewPlaying = optionalSpeech?.activeId === VOICE_PREVIEW_ID;
 
   return (
     <section className="panel me-page">
-      <p className="eyebrow">Your English, growing every day</p>
-      <h2>My Progress</h2>
+      <header className="me-header">
+        <div>
+          <p className="eyebrow">Your English, growing every day</p>
+          <h2>My Progress</h2>
+          {showChineseHelp && <p lang="zh" className="muted">查看学习积累与个人偏好设置。</p>}
+        </div>
+        {hasSettings && (
+          <div className="segmented-control me-view-switch" role="group" aria-label="Me page view">
+            <Button
+              variant="secondary"
+              type="button"
+              aria-pressed={viewMode === 'all'}
+              onClick={() => setViewMode('all')}
+            >
+              All
+            </Button>
+            <Button
+              variant="secondary"
+              type="button"
+              aria-pressed={viewMode === 'progress'}
+              onClick={() => setViewMode('progress')}
+            >
+              Progress
+            </Button>
+            <Button
+              variant="secondary"
+              type="button"
+              aria-pressed={viewMode === 'settings'}
+              onClick={() => setViewMode('settings')}
+            >
+              Settings
+            </Button>
+          </div>
+        )}
+      </header>
+
       {loadError && <p role="alert">Progress could not be loaded.</p>}
-      <p>
-        <span>Completed days: {completedDayCount}</span> / {totalDayCount}
-      </p>
-      <p>Current streak: {currentStreakDays} days</p>
-      <p>Review items: {reviewItems.length}</p>
-      <section className="saved-story-sentences">
-        <h3>My story sentences</h3>
-        {storySentences.length === 0 ? <p className="muted">No sentences yet. Save your own sentence after a story.</p> :
-          storySentences.map(story => <article className="output-card" key={story.id}><p className="muted">{story.title} · {story.wordId}</p><p>{story.sentence}</p></article>)}
-      </section>
-      {dailyLearningInsight && (
-        <section className="daily-learning-report">
-          <h3>Latest learning</h3>
-          <p className="daily-learning-report-outcome">
-            {dailyLearningInsight.items.length === 0
-              ? 'Strong today'
-              : dailyLearningInsight.items.length === 1
-                ? 'Keep practicing'
-                : `Focus on ${dailyLearningInsight.items.length} items`}
-          </p>
-          {dailyLearningInsight.items.length === 0 ? (
-            <p>No targeted practice due today.</p>
-          ) : (
-            <ul className="daily-learning-report-list">
-              {dailyLearningInsight.items.map((item) => (
-                <li key={item.contentKey}>
-                  <p>{item.reason}</p>
-                  {item.scenarioTitle && <p>Scenario: {item.scenarioTitle}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {dailyLearningInsight.items.length > 0 && <p>{practiceState}</p>}
-        </section>
-      )}
-      {repository.listCapabilityCheckAttempts && (
-        <section className="capability-outcomes">
-          <div className="section-header">
-            <h3>Scenes I Can Describe</h3>
-            <span className="muted">{independentAttempts.length} independent</span>
-          </div>
-          {independentAttempts.length === 0 ? (
-            <p>Complete a capability check without help to add a scene here.</p>
-          ) : (
-            <ul className="independent-scene-list">
-              {independentAttempts.map((attempt) => (
-                <li key={attempt.capabilityId}>
-                  <strong>{capabilityChecksByDayId[attempt.dayId]?.title ?? attempt.capabilityId}</strong>
-                  <span>Independent</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <h4>Latest capability checks</h4>
-          {latestCapabilityAttempts.length === 0 ? (
-            <p>No capability checks completed yet.</p>
-          ) : (
-            <div className="capability-check-summary">
-              {latestCapabilityAttempts.map((attempt) => (
-                <article key={attempt.capabilityId}>
-                  <strong>{capabilityChecksByDayId[attempt.dayId]?.title ?? attempt.capabilityId}</strong>
-                  <span className={`capability-result capability-result--${attempt.result}`}>
-                    {capabilityResultLabel[attempt.result]}
-                  </span>
-                </article>
-              ))}
+
+      {showProgressSections && (
+        <>
+          <div className="me-summary-grid" aria-label="Learning overview">
+            <div className="me-stat-card">
+              <p>
+                <span>Completed days: {completedDayCount}</span> / {totalDayCount}
+              </p>
+              {showChineseHelp && <small lang="zh" className="muted">已完成天数</small>}
             </div>
-          )}
-        </section>
-      )}
-      {scenarioCapabilities && !hasLoadedProgress && (
-        <section>
-          <h3>I Can Say</h3>
-          <p>Loading capabilities...</p>
-        </section>
-      )}
-      {capabilityStates && (
-        <section>
-          <h3>I Can Say</h3>
-          {capabilityMasteryStates && (
-            <div className="capability-status-list">
-              {capabilityMasteryStates.map(({ capability, state }) => {
-                const missingDayIds = capability.unlockedByDayIds.filter((dayId) => !completedDayIds.includes(dayId));
-
-                return (
-                  <article className="capability-status" key={capability.id}>
-                    <strong>Scenario: {capability.title}</strong>
-                    <p>{formatScenarioMasteryStatus(state.status)}</p>
-                    <p>Verified: {state.verifiedCount} / {state.totalCount}</p>
-                    <p className="capability-next-action">{getCapabilityNextAction(state, missingDayIds)}</p>
-                  </article>
-                );
-              })}
+            <div className="me-stat-card">
+              <p>Current streak: {currentStreakDays} days</p>
+              {showChineseHelp && <small lang="zh" className="muted">连续学习</small>}
             </div>
-          )}
-          <section>
-            <h4>Unlocked</h4>
-            {capabilityStates.unlocked.length > 0 ? (
-              <ul>
-                {capabilityStates.unlocked.map((capability) => (
-                  <li key={capability.id}>{capability.title}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>No capabilities unlocked yet.</p>
-            )}
-          </section>
-          <section>
-            <h4>Next</h4>
-            {capabilityStates.next ? (
-              <>
-                <p>{capabilityStates.next.title}</p>
-                <p>{formatDayCompletionHint(missingNextDayIds)}</p>
-              </>
-            ) : (
-              <p>All available capabilities unlocked.</p>
-            )}
-          </section>
-        </section>
-      )}
-      {hasSettings && (
-        <section className="settings-section">
-          <h3>Settings</h3>
-          {onShowChineseHelpChange && <Switch label="Show Chinese help" checked={showChineseHelp} onChange={event => onShowChineseHelpChange(event.target.checked)} />}
-          {onReadingEnabledChange && <Switch label="Enable reading aloud" checked={readingEnabled} onChange={event => onReadingEnabledChange(event.target.checked)} />}
-          {onSpeechRateChange && <RadioGroup label="Voice speed" name="speech-rate" value={speechRate} onValueChange={value => onSpeechRateChange(value as SpeechRate)}
-            options={[{ value: 'normal', label: 'Normal' }, { value: 'slow', label: 'Slow' }]} />}
-          {onSpeechLanguageChange && <RadioGroup label="Voice language" name="speech-language" value={speechLanguage} onValueChange={value => onSpeechLanguageChange(value as SpeechLanguage)}
-            options={[{ value: 'en-US', label: 'American English' }, { value: 'en-GB', label: 'British English' }, { value: 'en-AU', label: 'Australian English' }, { value: 'en-CA', label: 'Canadian English' }]} />}
-          {onThemePreferenceChange && <RadioGroup label="Theme" name="theme" value={themePreference} onValueChange={value => onThemePreferenceChange(value as ThemePreference)}
-            options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />}
-        </section>
-      )}
-      {hasLoadedProgress && !loadError && !repository.listCapabilityCheckAttempts && sceneGoals.length > 0 && (
-        <SceneMap goals={sceneGoals} completedSceneIds={completedSceneIds} />
-      )}
-      <section>
-        <h3>My Descriptions</h3>
-        {checkedPictureDescriptions.length > 0 ? (
-          <div className="output-list">
-            {checkedPictureDescriptions.map((description) => {
-              const task = pictureDescribeTasksByDayId[description.dayId];
-
-              return (
-                <article className="output-card" key={description.dayId}>
-                  <strong>{task?.title ?? description.taskId}</strong>
-                  <small>{formatDayId(description.dayId)}</small>
-                  <p className="saved-output">{description.text}</p>
-                  {description.feedback?.status && <span className="status-pill">{description.feedback.status}</span>}
-                </article>
-              );
-            })}
+            <div className="me-stat-card">
+              <p>Review items: {reviewItems.length}</p>
+              {showChineseHelp && <small lang="zh" className="muted">待复习项</small>}
+            </div>
           </div>
-        ) : (
-          <p>No picture descriptions saved yet.</p>
-        )}
-      </section>
-      <section>
-        <h3>Saved Outputs</h3>
-        {outputs.length > 0 ? (
-          <div className="output-list">
-            {outputs.map((output) => {
-              const hasSceneOutput = Boolean(output.scene?.sceneText.trim() || output.scene?.dialogue.trim());
 
-              return (
-                <article className="output-card" key={output.dayId}>
-                  <strong>{output.dayId}</strong>
-                  {output.scene && hasSceneOutput ? (
-                    <div className="saved-output">
-                      {output.scene.sceneText.trim() && <p>{output.scene.sceneText}</p>}
-                      {output.scene.dialogue.trim() && <p>{output.scene.dialogue}</p>}
+          {hasUnifiedCapabilitiesSection && !hasLoadedProgress && (
+            <section className="capability-outcomes">
+              <h3>I Can Say</h3>
+              <p>Loading capabilities...</p>
+            </section>
+          )}
+
+          {hasUnifiedCapabilitiesSection && hasLoadedProgress && !loadError && (
+            <section className="capability-outcomes">
+              <div className="section-header">
+                <h3>I Can Say</h3>
+                {supportsCapabilityChecks ? (
+                  <span className="muted">{independentAttempts.length} independent</span>
+                ) : (
+                  capabilityStates && (
+                    <span className="muted">
+                      {capabilityStates.unlocked.length} / {unifiedCapabilities.length} unlocked
+                    </span>
+                  )
+                )}
+              </div>
+              {showChineseHelp && (
+                <p lang="zh" className="muted">已解锁与通过检验的生活场景表达能力。</p>
+              )}
+
+              {visibleCapabilities.length === 0 ? (
+                <p className="muted">
+                  Complete a capability check without help to add a scene here.
+                </p>
+              ) : (
+                <div className="capability-status-list">
+                  {visibleCapabilities.map((item) => (
+                    <article className="capability-status" key={item.id}>
+                      <div className="me-capability-header">
+                        <strong>{item.title}</strong>
+                        {item.attempt && (
+                          <span
+                            className={`capability-result capability-result--${item.attempt.result}`}
+                          >
+                            {capabilityResultLabel[item.attempt.result]}
+                          </span>
+                        )}
+                      </div>
+                      {item.checkTitle && item.checkTitle !== item.title && (
+                        <p className="muted">{item.checkTitle}</p>
+                      )}
+                      {item.state && (
+                        <>
+                          <p>
+                            <span>{formatScenarioMasteryStatus(item.state.status)}</span> ·{' '}
+                            <span>
+                              Verified: {item.state.verifiedCount} / {item.state.totalCount}
+                            </span>
+                          </p>
+                          <p className="capability-next-action">
+                            {getCapabilityNextAction(item.state, item.missingDayIds)}
+                          </p>
+                        </>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {hiddenCapabilityCount > 0 && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setShowAllCapabilities((current) => !current)}
+                >
+                  {showAllCapabilities
+                    ? 'Show current capabilities'
+                    : `Show all ${unifiedCapabilities.length} capabilities`}
+                </Button>
+              )}
+            </section>
+          )}
+
+          {hasLoadedProgress && !loadError && !hasUnifiedCapabilitiesSection && sceneGoals.length > 0 && (
+            <SceneMap goals={sceneGoals} completedSceneIds={completedSceneIds} />
+          )}
+
+          <section className="me-expressions">
+            <div className="section-header">
+              <h3>My Expressions</h3>
+              <span className="muted">{expressionEntries.length} saved</span>
+            </div>
+            {showChineseHelp && (
+              <p lang="zh" className="muted">你在绘本造句、看图描述与每日课程中保存的英语表达。</p>
+            )}
+
+            {activeExpressionKinds.size > 1 && (
+              <div className="segmented-control me-expression-filters" role="group" aria-label="Filter expressions">
+                <Button
+                  variant="secondary"
+                  type="button"
+                  aria-pressed={expressionFilter === 'all'}
+                  onClick={() => setExpressionFilter('all')}
+                >
+                  All
+                </Button>
+                {activeExpressionKinds.has('story') && (
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    aria-pressed={expressionFilter === 'story'}
+                    onClick={() => setExpressionFilter('story')}
+                  >
+                    Stories
+                  </Button>
+                )}
+                {activeExpressionKinds.has('picture') && (
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    aria-pressed={expressionFilter === 'picture'}
+                    onClick={() => setExpressionFilter('picture')}
+                  >
+                    Pictures
+                  </Button>
+                )}
+                {activeExpressionKinds.has('lesson') && (
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    aria-pressed={expressionFilter === 'lesson'}
+                    onClick={() => setExpressionFilter('lesson')}
+                  >
+                    Lessons
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {filteredExpressions.length > 0 ? (
+              <div className="output-list">
+                {filteredExpressions.map((entry) => (
+                  <article className="output-card" key={entry.key}>
+                    <div className="me-expression-header">
+                      <div>
+                        <strong>{entry.title}</strong>
+                        <small className="muted"> · {entry.sourceLabel}</small>
+                      </div>
+                      <div className="me-expression-actions">
+                        {entry.badge && <span className="status-pill">{entry.badge}</span>}
+                        {optionalSpeech && (
+                          <SpeechButton
+                            text={entry.speakText}
+                            label={`Read expression ${entry.title} ${entry.sourceLabel}`}
+                          />
+                        )}
+                      </div>
                     </div>
-                  ) : (
-                    <p className="saved-output">{output.text}</p>
-                  )}
-                </article>
-              );
-            })}
+                    <div className="saved-output">
+                      {entry.lines.map((line, idx) => (
+                        <p key={`${entry.key}-${idx}`}>{line}</p>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">
+                No saved expressions yet. Save a story sentence, picture description, or lesson output to keep it here.
+              </p>
+            )}
+          </section>
+        </>
+      )}
+
+      {showSettingsSection && (
+        <section className="settings-section" id="me-settings" aria-label="Settings">
+          <div className="section-header">
+            <h3>Settings</h3>
+            {showChineseHelp && <span lang="zh" className="muted">学习与界面偏好</span>}
           </div>
-        ) : (
-          <p>No output saved yet.</p>
-        )}
-      </section>
+
+          {onShowChineseHelpChange && (
+            <Switch
+              label="Show Chinese help"
+              hint="显示中文辅助说明"
+              checked={showChineseHelp}
+              onChange={(event) => onShowChineseHelpChange(event.target.checked)}
+            />
+          )}
+
+          {onReadingEnabledChange && (
+            <Switch
+              label="Enable reading aloud"
+              hint={showChineseHelp ? '开启英语语音朗读' : undefined}
+              checked={readingEnabled}
+              onChange={(event) => onReadingEnabledChange(event.target.checked)}
+            />
+          )}
+
+          {onSpeechRateChange && (
+            <RadioGroup
+              label="Voice speed"
+              name="speech-rate"
+              value={speechRate}
+              hint={!readingEnabled ? 'Turn on reading aloud to hear voice playback.' : undefined}
+              onValueChange={(value) => onSpeechRateChange(value as SpeechRate)}
+              options={[
+                { value: 'normal', label: 'Normal' },
+                { value: 'slow', label: 'Slow' },
+              ]}
+            />
+          )}
+
+          {onSpeechLanguageChange && (
+            <RadioGroup
+              label="Voice language"
+              name="speech-language"
+              value={effectiveLanguage}
+              hint={!readingEnabled ? 'Saved for when reading aloud is enabled.' : undefined}
+              onValueChange={(value) => onSpeechLanguageChange(value as SpeechLanguage)}
+              options={[
+                { value: 'en-US', label: 'American English' },
+                { value: 'en-GB', label: 'British English' },
+              ]}
+            />
+          )}
+
+          {optionalSpeech && readingEnabled && optionalSpeech.isSupported && (
+            <div className="me-voice-preview">
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() =>
+                  isPreviewPlaying
+                    ? optionalSpeech.stop()
+                    : optionalSpeech.speak(VOICE_PREVIEW_TEXT, VOICE_PREVIEW_ID, { restart: true })
+                }
+              >
+                {isPreviewPlaying ? 'Stop preview' : 'Preview voice'}
+              </Button>
+            </div>
+          )}
+
+          {onThemePreferenceChange && (
+            <RadioGroup
+              label="Theme"
+              name="theme"
+              value={themePreference}
+              onValueChange={(value) => onThemePreferenceChange(value as ThemePreference)}
+              options={[
+                { value: 'system', label: 'System' },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+            />
+          )}
+        </section>
+      )}
     </section>
   );
 }

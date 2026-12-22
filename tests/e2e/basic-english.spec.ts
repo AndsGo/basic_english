@@ -611,7 +611,7 @@ test.describe('Basic English MVP e2e', () => {
     await expect(page.getByText('Review items: 2')).toBeVisible();
     await expect(page.getByText('1 independent')).toBeVisible();
     await expect(page.getByText('Introduce yourself').first()).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'My Descriptions' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My Expressions' })).toBeVisible();
     await expect(page.getByText('Self Introduction')).toBeVisible();
 
     await page.reload();

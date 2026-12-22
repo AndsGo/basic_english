@@ -162,6 +162,10 @@ export function SpeechProvider({
   return <SpeechContext.Provider value={value}>{children}</SpeechContext.Provider>;
 }
 
+export function useOptionalSpeech() {
+  return useContext(SpeechContext);
+}
+
 export function useSpeech() {
   const context = useContext(SpeechContext);
 

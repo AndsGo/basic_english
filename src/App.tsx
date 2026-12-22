@@ -54,7 +54,8 @@ function readInitialSpeechRateSetting(): SpeechRate {
 
 function readInitialSpeechLanguageSetting(): SpeechLanguage {
   const stored = safeGetLocalStorageItem(READING_LANGUAGE_STORAGE_KEY);
-  return stored === 'en-GB' || stored === 'en-AU' || stored === 'en-CA' || stored === 'en-US' ? stored : 'en-US';
+  if (stored === 'en-GB' || stored === 'en-AU') return 'en-GB';
+  return 'en-US';
 }
 
 function readInitialThemePreference(): ThemePreference {

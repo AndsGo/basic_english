@@ -1478,7 +1478,7 @@ button, input, select, textarea { max-width: 100%; }
 .topbar .eyebrow { margin: 0 0 4px; font-size: 12px; font-weight: 400; text-transform: none; }
 .page-content { min-width: 0; }
 .page-content > .panel, .today-header { border: 0; background: transparent; padding: 0; }
-.page-content > .panel > h2, .words-page > .section-header > h2, .today-header > h2, .catalog-heading h2 {
+.page-content > .panel > h2, .words-page > .section-header > h2, .today-header > h2, .catalog-heading h2, .me-header h2 {
   font: 400 40px/1.2 Georgia, 'Iowan Old Style', serif;
   margin: 0 0 16px;
 }
@@ -1533,10 +1533,20 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 .day-row > button { justify-self: start; }
 .status-pill { font-size: 14px; font-weight: 500; }
 .review-page > section + section, .me-page > section { border-top: 1px solid var(--color-border); padding-top: 24px; }
-.me-page { max-width: 880px; margin: 0 auto; }
+.me-page { max-width: 880px; margin: 0 auto; display: grid; gap: 24px; }
+.me-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.me-header h2, .me-header p { margin: 0; }
+.me-header h2 { margin-top: 4px; }
+.me-view-switch, .me-expression-filters { flex-wrap: wrap; }
+.me-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.me-stat-card { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface-raised); display: grid; gap: 4px; }
+.me-stat-card p { margin: 0; font-weight: 600; }
+.me-capability-header, .me-expression-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.me-expression-actions { display: flex; align-items: center; gap: 8px; }
+.me-expressions { display: grid; gap: 12px; }
+.me-expressions h3, .capability-outcomes h3 { margin: 0; }
 .settings-section { display: grid; gap: 16px; }
-.saved-story-sentences { display: grid; gap: 12px; }
-.saved-story-sentences h3 { margin: 0; }
+.me-voice-preview { display: flex; justify-content: flex-start; }
 .story-library { min-width: 0; }
 .catalog-heading { margin: 0 0 24px; }
 .catalog-heading p { margin: 0 0 12px; }
@@ -1601,7 +1611,7 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 @media (max-width: 599px) {
   .layout { padding: 20px 20px calc(100px + env(safe-area-inset-bottom, 0px)); }
   .topbar { margin-bottom: 24px; padding-bottom: 20px; }
-  .page-content > .panel > h2, .words-page > .section-header > h2, .today-header > h2, .catalog-heading h2 { font-size: 30px; line-height: 1.27; }
+  .page-content > .panel > h2, .words-page > .section-header > h2, .today-header > h2, .catalog-heading h2, .me-header h2 { font-size: 30px; line-height: 1.27; }
   .learning-groups { gap: 8px; }
   .learning-groups li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
   .words-view-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
