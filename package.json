@@ -6,6 +6,8 @@
     "content:health": "node scripts/course-health-report.cjs",
     "stories:build": "node scripts/build-storybooks.cjs",
     "stories:audit": "node scripts/audit-storybooks.cjs",
+    "audio:build": "node scripts/build-audio.mjs",
+    "audio:check": "node scripts/check-audio.cjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"

@@ -148,3 +148,12 @@ Style: warm polished cartoon daily-life illustration matching the accepted Week 
 Composition: one complete scene, not a collage or comic strip, readable at learning-card size.
 Constraints: no text, no Chinese, no watermark, no labels, no arrows, no speech bubbles, no multi-panel layout.
 ```
+
+## Speech and Static Audio Asset Rules
+
+Curriculum speech uses content-addressed `Kokoro-82M` static neural audio (`public/audio/us/*.m4a` and `public/audio/gb/*.m4a`, indexed by `src/speech/audioManifest.json`) with automatic fallback to `window.speechSynthesis` in `src/speech/speechService.ts`.
+
+- Keep `src/speech/audioHash.ts` as the single source of truth for text normalization (`normalizeAudioText`), 64-bit content hashing (`hashAudioText`), synthesis preprocessing (`prepareTextForSynthesis`), and accent resolution (`en-US`/`en-CA` -> `us`, `en-GB`/`en-AU` -> `gb`). Do not duplicate or alter the hash algorithm in build scripts without regenerating the manifest and assets.
+- Whenever you add or edit speakable curriculum text (course words, definitions, examples, sentence patterns, ready storybooks, capability-check listening scripts, or skill-pilot scripts/models), run `npm run audio:build` to incrementally generate missing US/UK `.m4a` clips and verify `npm run audio:check -- --strict` passes with `100.0%` coverage and zero errors.
+- Preserve existing `SpeechProvider` contracts: synchronous `SpeechService.speak` utterance handles, active-request cancellation on re-click or unmount, pitch-preserving `slow` (`0.75x`) playback, automatic next-card/next-page narration, adjacent-item `prefetch`, and seamless fallback to `window.speechSynthesis` for dynamic learner-written sentences or network failures.
+

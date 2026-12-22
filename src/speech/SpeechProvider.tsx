@@ -30,6 +30,7 @@ type SpeechContextValue = {
   error: { activeId: string; reason: 'playback-failed' } | null;
   speak(text: string, activeId?: string, options?: SpeechRequestOptions): void;
   stop(): void;
+  prefetch(text: string): void;
 };
 
 type SpeechUtteranceWithEvents = SpeechUtterance & {
@@ -126,6 +127,17 @@ export function SpeechProvider({
     [enabled, isSupported, language, rate, service, setTrackedActiveSpeech, stop],
   );
 
+  const prefetch = useCallback(
+    (text: string) => {
+      const trimmedText = text.trim();
+      if (!enabled || !isSupported || !trimmedText) {
+        return;
+      }
+      service.prefetch?.(trimmedText, language);
+    },
+    [enabled, isSupported, language, service],
+  );
+
   useEffect(() => {
     if (!enabled && activeTextRef.current) {
       stop();
@@ -144,8 +156,8 @@ export function SpeechProvider({
   );
 
   const value = useMemo<SpeechContextValue>(() => {
-    return { activeId, activeText, enabled, isSupported, language, rate, error, speak, stop };
-  }, [activeId, activeText, enabled, isSupported, language, rate, error, speak, stop]);
+    return { activeId, activeText, enabled, isSupported, language, rate, error, speak, stop, prefetch };
+  }, [activeId, activeText, enabled, isSupported, language, rate, error, speak, stop, prefetch]);
 
   return <SpeechContext.Provider value={value}>{children}</SpeechContext.Provider>;
 }

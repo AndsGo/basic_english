@@ -40,7 +40,7 @@
 - **Today 学习流程**：引导学习者完成下一节实用课程。
 - **复习与掌握度系统**：安排单词、场景和能力点复习。
 - **看图描述与场景重组**：训练在生活场景中组织英语表达。
-- **听说练习试点**：浏览器朗读、录音、录音回放和自我检查。
+- **听说练习试点**：预生成神经网络真人朗读（`Kokoro-82M` 美/英双口音静态语音包 + 浏览器原生语音自动兜底）、录音、录音回放和自我检查。
 - **个人学习页**：查看学习进度和保存的绘本句子，设置中文帮助、语音、播放速度、口音和主题。
 - **适配桌面与手机**：暖白与深绿的阅读界面、协调的深浅主题、桌面顶部导航和手机底部五项导航。
 
@@ -131,7 +131,7 @@
 - TypeScript
 - Vite
 - `idb` 和 IndexedDB：在设备本地保存学习进度和录音
-- Web Speech API：文本朗读
+- 预生成 `Kokoro-82M` 神经网络语音（美/英双口音 `.m4a` 按需懒加载、相邻预取、`0.75x` 不变调慢速）与 Web Speech API 无缝降级兜底：文本朗读
 - MediaRecorder API：本地口语录音
 - Vitest 与 Testing Library：单元和组件测试
 - Playwright：端到端测试
@@ -143,7 +143,7 @@
 
 - Node.js 22 或更高版本
 - npm
-- 仅图片转换需要：带 `libwebp` 支持的 `ffmpeg`
+- 素材转换与静态音频构建需要：带 `libwebp` 与 `aac` 支持的 `ffmpeg`
 
 ```bash
 git clone https://github.com/AndsGo/basic_english.git
@@ -165,6 +165,8 @@ Vite 会在终端显示本地访问地址。生产构建使用 `/basic_english/`
 | `npm run content:health` | 生成课程内容健康检查报告。 |
 | `npm run stories:build` | 构建绘本目录与配套课程报告。 |
 | `npm run stories:audit` | 检查绘本内容、词汇覆盖和插画引用。 |
+| `npm run audio:build` | 使用 `Kokoro-82M` 增量合成缺失的美/英静态 `.m4a` 语音并刷新 `src/speech/audioManifest.json`。 |
+| `npm run audio:check` | 校验静态语音清单覆盖率与音频文件完整性（追加 `-- --strict` 要求 100% 语料覆盖）。 |
 | `npm run assets:webp` | 以质量 90 将 PNG 学习素材转换为 WebP。 |
 
 WebP 转换脚本支持 `--dry-run`、`--overwrite` 和 `--quality <1-100>` 参数，例如：
@@ -178,13 +180,14 @@ npm run assets:webp -- --quality 85 --overwrite
 
 学习进度、绘本阅读位置、理解题答案、保存的句子、设置和录音只保存在浏览器的本地存储和 IndexedDB 中，不会发送到应用服务器，也不会自动跨设备同步。清除网站数据会删除这些本地记录。
 
-朗读功能依赖浏览器或操作系统安装的语音。口语练习需要浏览器支持麦克风权限和 `MediaRecorder`；只有学习者主动开始录音时才会请求麦克风权限。
+课程固定内容的朗读（单词、英文释义、例句、句型、53 本绘本、听写与听力练习）优先使用构建期预生成的 `Kokoro-82M` 神经网络真人音频（`public/audio/us/` 与 `public/audio/gb/`），按条懒加载并配合下一页静默预取与 `0.75x` 不变调慢速播放，无需在前端下载几十 MB 的推理模型即可在各平台获得一致、清晰的发音；学习者自由输入的自定义句子或离线未缓存音频会自动无缝降级至浏览器原生 Web Speech API（`window.speechSynthesis`）。口语练习需要浏览器支持麦克风权限和 `MediaRecorder`；只有学习者主动开始录音时才会请求麦克风权限。
 
 ## 内容与图片规范
 
 - Ogden Basic English 核心词表定义在 [src/content/basicEnglish850.ts](src/content/basicEnglish850.ts)。
 - 课程内容在 [src/content/course.ts](src/content/course.ts) 中组装。
 - 内容验证位于 [src/content/validateContent.test.ts](src/content/validateContent.test.ts)。
+- 静态神经网络语音选型实测、内容哈希寻址与端侧降级架构说明见 [docs/design/neural-speech-delivery.md](docs/design/neural-speech-delivery.md)。
 - 图片生成和替换规则见 [AGENTS.md](AGENTS.md)。单词与场景图片必须准确表达预期语义，并遵循项目的 512 x 512 精致卡通视觉标准。
 - [DESIGN.md](DESIGN.md) 是统一页面设计规范；[产品说明与新拍截图](docs/product/README.md)和[绘本课程设计](docs/storybooks/README.md)提供学习流程、教学结构与词汇覆盖说明。
 

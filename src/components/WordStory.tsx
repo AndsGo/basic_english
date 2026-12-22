@@ -34,12 +34,20 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const [sentence, setSentence] = useState(progress.sentence ?? '');
   const [saveFeedback, setSaveFeedback] = useState('');
   const [reviewFeedback, setReviewFeedback] = useState('');
-  const { stop, speak } = useSpeech();
+  const { stop, speak, prefetch } = useSpeech();
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => () => stop(), [stop]);
   useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [pageIndex]);
+  useEffect(() => {
+    if (dictation || !word) return;
+    const currentPage = story.pages[pageIndex];
+    const upcomingPage = story.pages[pageIndex + 1];
+    if (currentPage) prefetch(currentPage.text);
+    if (upcomingPage) prefetch(upcomingPage.text);
+    if (pageIndex >= story.pages.length - 1) prefetch(story.check.prompt);
+  }, [dictation, pageIndex, prefetch, story.check.prompt, story.pages, word]);
   useEffect(() => {
     if (initialDictation) return;
     const saved = loadStoryProgress(story.id);

@@ -40,7 +40,7 @@ These are examples of what you practice, rather than a promise of automatic flue
 - **Today flow** that guides the learner through the next practical lesson.
 - **Review and mastery scheduling** for words, scenes, and learned capabilities.
 - **Picture description and scene remix** activities for daily-life expression.
-- **Listening and speaking pilot:** browser speech playback, microphone recording, playback, and self-checks.
+- **Listening and speaking pilot:** pre-generated neural voice playback (`Kokoro-82M` US and UK voice packs with browser speech fallback), microphone recording, playback, and self-checks.
 - **Personal learning view** with progress, saved story sentences, language-help, voice, playback-rate, and theme settings.
 - **Responsive reading space:** warm-white and forest-green styling, coordinated light/dark themes, desktop top navigation, and five labeled mobile navigation items.
 
@@ -131,7 +131,7 @@ All application screenshots were freshly captured from one isolated browser sess
 - TypeScript
 - Vite
 - IndexedDB via `idb` for on-device learning progress and recordings
-- Web Speech API for text-to-speech
+- Pre-generated `Kokoro-82M` neural speech audio (US and UK `.m4a` packs) via HTML5 Audio with pitch-preserving slow playback, adjacent prefetching, and Web Speech API fallback
 - MediaRecorder API for local speaking recordings
 - Vitest and Testing Library for unit and component tests
 - Playwright for end-to-end tests
@@ -143,7 +143,7 @@ All application screenshots were freshly captured from one isolated browser sess
 
 - Node.js 22 or later
 - npm
-- For image conversion only: `ffmpeg` with `libwebp` support
+- For image conversion and static audio generation: `ffmpeg` (with `libwebp` and `aac` support)
 
 ```bash
 git clone https://github.com/AndsGo/basic_english.git
@@ -165,6 +165,8 @@ Vite prints the local URL in the terminal. The production build uses `/basic_eng
 | `npm run content:health` | Generate the course content health report. |
 | `npm run stories:build` | Build the story catalog and supporting curriculum reports. |
 | `npm run stories:audit` | Audit story content, coverage, and referenced artwork. |
+| `npm run audio:build` | Incrementally synthesize missing US/UK static `.m4a` audio clips (`Kokoro-82M`) and refresh `src/speech/audioManifest.json`. |
+| `npm run audio:check` | Verify static audio manifest coverage and file integrity (`-- --strict` requires 100% corpus coverage). |
 | `npm run assets:webp` | Convert PNG learning assets to WebP at quality 90. |
 
 The WebP converter also supports `--dry-run`, `--overwrite`, and `--quality <1-100>`. For example:
@@ -178,13 +180,14 @@ npm run assets:webp -- --quality 85 --overwrite
 
 Learning progress, story reading positions, comprehension answers, saved sentences, settings, and saved recordings stay in the browser's local storage and IndexedDB. They are not sent to an application server or synchronized between devices. Clearing browser site data will reset these local records.
 
-Speech playback depends on the voices installed in the learner's browser or operating system. Speaking practice requires a browser that supports microphone access and `MediaRecorder`; microphone permission is requested only when the learner starts a recording.
+Curriculum speech playback (course words, definitions, examples, sentence patterns, storybooks, dictation items, and listening checks) uses pre-generated `Kokoro-82M` neural audio (`public/audio/us/` and `public/audio/gb/`) loaded on demand with adjacent-item prefetching and pitch-preserving `0.75x` slow playback, delivering consistent pronunciation across browsers and devices without bundling a heavy client-side ML runtime. Dynamic learner-written text (such as saved story sentences) or uncached offline requests automatically fall back to the browser's Web Speech API (`window.speechSynthesis`). Speaking practice requires a browser that supports microphone access and `MediaRecorder`; microphone permission is requested only when the learner starts a recording.
 
 ## Content and asset standards
 
 - The canonical Basic English vocabulary is defined in [src/content/basicEnglish850.ts](src/content/basicEnglish850.ts).
 - Course composition is assembled in [src/content/course.ts](src/content/course.ts).
 - Content validation lives in [src/content/validateContent.test.ts](src/content/validateContent.test.ts).
+- Static neural speech hashing, manifest lookup, and build/fallback design are documented in [docs/design/neural-speech-delivery.md](docs/design/neural-speech-delivery.md).
 - Image creation and replacement rules are maintained in [AGENTS.md](AGENTS.md). Word and scene images must preserve their intended meaning and follow the project's 512 x 512 polished-cartoon visual standard.
 - [DESIGN.md](DESIGN.md) defines the authoritative page design standard. See the [product guide and current screenshots](docs/product/README.md) and [storybook curriculum](docs/storybooks/README.md) for the learning flow, teaching structure, and coverage.
 

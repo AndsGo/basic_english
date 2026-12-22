@@ -123,6 +123,7 @@ test('playback and storage failures preserve the draft and do not use an attempt
   await openWords(page);
   const practice = page.getByRole('region', { name: 'Dictation practice' });
   await practice.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.route('**/audio/**', route => route.abort());
   await page.evaluate(() => {
     (window as unknown as { dictationSpeech: { fail: boolean } }).dictationSpeech.fail = true;
     Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };

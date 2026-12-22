@@ -29,6 +29,7 @@ function createTestService({
       return utterance;
     }),
     stop: vi.fn(),
+    prefetch: vi.fn(),
   };
 
   return { service, utterances };
@@ -56,6 +57,7 @@ function SpeechProbe() {
         Speak hello then goodbye
       </button>
       <button onClick={() => speech.speak('   ')}>Speak blank</button>
+      <button onClick={() => speech.prefetch('  next word  ')}>Prefetch next</button>
       <button onClick={speech.stop}>Stop</button>
     </div>
   );
@@ -313,6 +315,23 @@ describe('SpeechProvider', () => {
 
     expect(service.speak).not.toHaveBeenCalled();
     expect(screen.getByText('active: none')).toBeInTheDocument();
+  });
+
+  it('prefetches trimmed text for the active language only when enabled and supported', async () => {
+    const user = userEvent.setup();
+    const { service } = createTestService();
+    const view = renderSpeechProvider({ enabled: true, language: 'en-GB', service });
+
+    await user.click(screen.getByRole('button', { name: 'Prefetch next' }));
+    expect(service.prefetch).toHaveBeenCalledWith('next word', 'en-GB');
+
+    view.rerender(
+      <SpeechProvider enabled={false} rate="normal" language="en-GB" service={service}>
+        <SpeechProbe />
+      </SpeechProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Prefetch next' }));
+    expect(service.prefetch).toHaveBeenCalledTimes(1);
   });
 
   it('throws a clear error outside provider', () => {

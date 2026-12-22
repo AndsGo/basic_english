@@ -30,7 +30,7 @@ export function WordFlashcards({
   onReview: (word: Word) => void | Promise<void>;
   onEnableSpeech?: () => void;
 }) {
-  const { speak, stop } = useSpeech();
+  const { speak, stop, prefetch } = useSpeech();
   const [dictation, setDictation] = useState(false);
   const dictationButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => stop(), [stop]);
@@ -52,6 +52,16 @@ export function WordFlashcards({
   const [isSaving, setIsSaving] = useState(false);
   const safeCurrentIndex = queue.length > 0 ? Math.min(currentIndex, queue.length - 1) : 0;
   const currentWord = queue[safeCurrentIndex];
+  const nextWordForPrefetch = queue[safeCurrentIndex + 1];
+  useEffect(() => {
+    if (dictation || !currentWord) return;
+    prefetch(currentWord.text);
+    if (nextWordForPrefetch) prefetch(nextWordForPrefetch.text);
+    if (isBackVisible) {
+      prefetch(currentWord.definition);
+      prefetch(currentWord.example);
+    }
+  }, [currentWord, dictation, isBackVisible, nextWordForPrefetch, prefetch]);
   const dictationItems = queue.filter(word => !wordDictationRules[word.id]?.exclusionReason)
     .map(word => ({ id: word.id, text: word.text, acceptedAlternatives: wordDictationRules[word.id]?.acceptedAlternatives }));
   const startIds = new Set(queue.slice(safeCurrentIndex).map(word => word.id));

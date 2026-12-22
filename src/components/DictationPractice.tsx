@@ -33,11 +33,21 @@ export function DictationPractice({ source, sourceId, title, items, startItems, 
   const heading = useRef<HTMLHeadingElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
   const item = session ? items.find(entry => entry.id === session.itemIds[session.currentIndex]) : undefined;
+  const nextItem = session ? items.find(entry => entry.id === session.itemIds[session.currentIndex + 1]) : undefined;
   const state = item && session ? session.items[item.id] : undefined;
   const audioId = `dictation-${source}-${sourceId}-${item?.id ?? 'start'}`;
   const complete = Boolean(session?.completedAt);
   const resolved = Boolean(state?.outcome);
   useEffect(() => () => speech.stop(), [speech.stop]);
+  useEffect(() => {
+    if (!started) {
+      if (startItems[0]) speech.prefetch(startItems[0].text);
+      return;
+    }
+    if (!complete && nextItem) {
+      speech.prefetch(nextItem.text);
+    }
+  }, [complete, nextItem, speech, startItems, started]);
   useEffect(() => {
     if (!started) heading.current?.focus({ preventScroll: true });
     else if (!contextVisible && !complete && !resolved) {
