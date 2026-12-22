@@ -62,33 +62,42 @@ it('retains an unsaved expression and comprehension answer while practicing dict
   expect(localStorage.getItem('basic-english-story-give-a-book-progress')).toBe(before);
 });
 
-it('reads page text, stops on navigation and keeps Chinese help optional', async () => {
+it('automatically reads the first page on open, reads previous and next pages on navigation, and keeps Chinese help optional', async () => {
   const user = userEvent.setup();
   setup();
   expect(screen.queryByText('我有一本书。我的朋友在这里。')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
-  await user.click(screen.getByRole('button', { name: 'Read story page' }));
-  expect(service.speak).toHaveBeenCalledWith('I have a book. My friend is here.', 'slow', 'en-US');
+  expect(service.speak).toHaveBeenLastCalledWith('I have a book. My friend is here.', 'slow', 'en-US');
   await user.click(screen.getByRole('button', { name: 'Next page' }));
   expect(service.stop).toHaveBeenCalled();
   expect(screen.getByText('My friend has no book.')).toBeInTheDocument();
   expect(service.speak).toHaveBeenLastCalledWith('My friend has no book.', 'slow', 'en-US');
   await user.click(screen.getByRole('button', { name: 'Next page' }));
   expect(service.speak).toHaveBeenLastCalledWith('I give a book to my friend.', 'slow', 'en-US');
+  await user.click(screen.getByRole('button', { name: 'Previous page' }));
+  expect(screen.getByText('My friend has no book.')).toBeInTheDocument();
+  expect(service.speak).toHaveBeenLastCalledWith('My friend has no book.', 'slow', 'en-US');
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getByText('1 / 4')).toBeInTheDocument();
+  expect(service.speak).toHaveBeenLastCalledWith('I have a book. My friend is here.', 'slow', 'en-US');
 });
 
-it.each(wordStories)('automatically reads the next page of $wordId', async (story) => {
+it.each(wordStories)('automatically reads page 1 on open and page 2 on Next page of $wordId', async (story) => {
   const user = userEvent.setup();
   setup(false, true, story);
+  expect(service.speak).toHaveBeenLastCalledWith(story.pages[0].text, 'slow', 'en-US');
   await user.click(screen.getByRole('button', { name: 'Next page' }));
   expect(service.speak).toHaveBeenLastCalledWith(story.pages[1].text, 'slow', 'en-US');
 });
 
-it('does not automatically read the next page when speech is disabled', async () => {
+it('does not automatically read on open or page turns when speech is disabled', async () => {
   const user = userEvent.setup();
   setup(false, false);
+  expect(service.speak).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Next page' }));
   expect(screen.getByText('My friend has no book.')).toBeInTheDocument();
+  expect(service.speak).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Previous page' }));
   expect(service.speak).not.toHaveBeenCalled();
 });
 
@@ -107,6 +116,7 @@ it('records reading separately, gives retry feedback and supports rereading', as
   expect(localStorage.getItem('basic-english-story-give-a-book-read')).toBe('true');
   await user.click(screen.getByRole('button', { name: 'Read again' }));
   expect(screen.getByText('1 / 4')).toBeInTheDocument();
+  expect(service.speak).toHaveBeenLastCalledWith('I have a book. My friend is here.', 'slow', 'en-US');
   view.unmount();
   setup();
   expect(screen.getByText(/Week 3.*Read/)).toBeInTheDocument();
@@ -140,7 +150,7 @@ it('keeps read flags saved before the progress format was added', () => {
   expect(screen.getByText(/Week 3.*Read/)).toBeInTheDocument();
 });
 
-it('resumes the saved page without starting speech or marking the story read', async () => {
+it('resumes the saved page and reads it aloud without prematurely marking the story read', async () => {
   const user = userEvent.setup();
   const view = setup();
   await user.click(screen.getByRole('button', { name: 'Next page' }));
@@ -149,7 +159,7 @@ it('resumes the saved page without starting speech or marking the story read', a
   setup();
   expect(screen.getByText('2 / 4')).toBeInTheDocument();
   expect(screen.getByText(giveStory.pages[1].text)).toBeInTheDocument();
-  expect(service.speak).not.toHaveBeenCalled();
+  expect(service.speak).toHaveBeenLastCalledWith(giveStory.pages[1].text, 'slow', 'en-US');
   expect(localStorage.getItem('basic-english-story-give-a-book-read')).toBeNull();
 });
 

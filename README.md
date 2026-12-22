@@ -39,7 +39,7 @@ These are examples of what you practice, rather than a promise of automatic flue
 - **Course words** with English definitions, IPA pronunciation, examples, optional Chinese help, and 512 x 512 visual flashcards.
 - **Four Words modes:** course list, flip flashcards, an 850-word library, and Stories.
 - **53 illustrated storybooks, 212 reading pages:** one target word sense per story, with 3–5 review words, a meaning check, and a personal sentence task.
-- **Focused reading:** a before-reading introduction, automatic next-page narration when speech is enabled, optional Chinese help, and saved reading position.
+- **Focused reading:** a before-reading introduction, automatic page narration when speech is enabled, optional Chinese help, and saved reading position.
 - **Neural American & British voice packs:** 5,844 pre-generated `Kokoro-82M` audio clips (`2,922` US + `2,922` UK `.m4a` files) covering all 52 weeks of words, definitions, examples, sentence patterns, 53 storybooks, and dictation prompts, with pitch-preserving `0.75x` slow replay, next-item prefetching, and automatic Web Speech API fallback.
 - **Patterns and output tasks** for turning vocabulary into usable sentences.
 - **Today flow** that guides the learner through the next practical lesson.
@@ -77,7 +77,7 @@ Chinese help is optional. Leave it off for an English-first environment, and ena
 
 1. Open **Words → Stories**. Search by title or target word, or filter by reading status and course stage. The suggested reading week helps you choose; it does not lock the book.
 2. Select a cover. Read the target meaning and review words, then choose **Read story** or **Continue reading**.
-3. Move through the four pages. **Next page** automatically reads the new English text when speech is enabled. Use the playback control to listen again; long explanations scroll within the reading area.
+3. Move through the four pages. Opening a story and turning pages forward or backward automatically reads the English text when speech is enabled. Use the playback control to listen again; long explanations scroll within the reading area.
 4. Choose **Finish story**, answer the meaning question, and write your own sentence. Select **Save my sentence** to keep it on this device and find it later in **Me**. **Review this word** separately adds the word to review.
 
 <table>

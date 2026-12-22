@@ -1,11 +1,12 @@
 import { TextField, Select } from './ui/TextFields';
 import { Button } from './ui/Button';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { WordStoryContent } from '../content/wordStories';
 import type { Word } from '../domain/types';
 import { loadStoryProgress } from '../storage/storyProgress';
 import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
+import { useSpeech } from '../speech/SpeechProvider';
 import { WordStory } from './WordStory';
 import { storyDictationItems } from '../content/dictation';
 
@@ -23,12 +24,20 @@ export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [phase, setPhase] = useState('all');
+  const { prefetch } = useSpeech();
   const catalogScroll = useRef(0);
   const openedCard = useRef<HTMLButtonElement | null>(null);
   const openedId = useRef<string | undefined>(undefined);
   const selected = stories.find(story => story.id === selectedId);
   const target = words.find(word => word.id === selected?.wordId);
   const returnToCatalog = () => { setSelectedId(undefined); setReading(false); };
+  useEffect(() => {
+    if (!selected || reading || mode === 'dictation') return;
+    const saved = loadStoryProgress(selected.id);
+    const startIdx = saved.pageIndex !== undefined && saved.pageIndex < selected.pages.length ? saved.pageIndex : 0;
+    const startPage = selected.pages[startIdx];
+    if (startPage) prefetch(startPage.text);
+  }, [mode, prefetch, reading, selected]);
   const selectedIndex = stories.findIndex(story => story.id === selectedId);
   const nextReadingStory = selectedIndex >= 0
     ? stories.slice(selectedIndex + 1).find(story => words.some(word => word.id === story.wordId))
@@ -67,7 +76,7 @@ export function StoryLibrary({ stories, words, showChineseHelp, initialStoryId, 
             <p className="muted">Words to read again: {selected.reviewWordIds.join(', ')}</p>
             {selected.contextSupport.length > 0 && <details><summary>A little help before reading</summary>{selected.contextSupport.map(item => <p key={item.text}><strong>{item.text}</strong> — {item.definition}{showChineseHelp && ` · ${item.chinese}`}<SpeechButton text={item.text} label={`Read story help word ${item.text}`} /></p>)}</details>}
             <Button variant="primary" type="button" onClick={() => setReading(true)}>{progress.pageIndex !== undefined && progress.pageIndex < selected.pages.length ? 'Continue reading' : 'Read story'}</Button>
-            <p className="helper-text">Next page reads aloud when speech is enabled.</p>
+            <p className="helper-text">Story pages read aloud when speech is enabled.</p>
           </div>
         </section>}
     </div>;

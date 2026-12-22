@@ -29,16 +29,21 @@ test.describe('Static Kokoro neural audio with native speechSynthesis fallback',
     await page.getByRole('radio', { name: 'British English', exact: true }).check();
     await page.getByRole('radio', { name: 'Slow', exact: true }).check();
 
-    // Open a word story and verify British .m4a audio is served on auto-read Next page
+    // Open a word story and verify British .m4a audio is served immediately on Page 1 open, Next page, and Previous page
     await page.getByRole('button', { name: 'Words', exact: true }).click();
     await page.getByRole('button', { name: 'Stories', exact: true }).click();
     await page.getByRole('button', { name: 'Open story A book for my friend', exact: true }).click();
+    const gbCountBeforeOpen = audioResponses.filter((r) => r.url.includes('/audio/gb/')).length;
     await page.getByRole('button', { name: /^(Read story|Continue reading)$/ }).click();
-    await page.getByRole('button', { name: 'Next page', exact: true }).click();
 
     await expect
       .poll(() => audioResponses.filter((r) => r.url.includes('/audio/gb/') && (r.status === 200 || r.status === 206)).length)
-      .toBeGreaterThanOrEqual(1);
+      .toBeGreaterThan(gbCountBeforeOpen);
+    await expect(page.getByRole('button', { name: 'Read story page' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Next page', exact: true }).click();
+    await page.getByRole('button', { name: 'Previous page', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Read story page' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('seamlessly falls back to browser speechSynthesis on static network failure or custom user sentences', async ({ page }) => {

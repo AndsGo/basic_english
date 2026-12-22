@@ -34,6 +34,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const word = words.find((entry) => entry.id === story.wordId);
   const [progress, setProgress] = useState(() => loadStoryProgress(story.id));
   const [pageIndex, setPageIndex] = useState(() => progress.pageIndex !== undefined && progress.pageIndex <= story.pages.length ? progress.pageIndex : 0);
+  const initialPageIndexRef = useRef(pageIndex);
   const [answer, setAnswer] = useState<number | null>(() => {
     const saved = progress.answer;
     const index = saved?.question === story.check.prompt ? story.check.options.indexOf(saved.text) : -1;
@@ -45,16 +46,29 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const { stop, speak, prefetch } = useSpeech();
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => () => stop(), [stop]);
+  const initialPageText = !initialDictation && word ? story.pages[initialPageIndexRef.current]?.text : undefined;
+  useEffect(() => {
+    if (initialPageText) {
+      speak(initialPageText, 'Read story page', { restart: true });
+    }
+    return () => stop();
+    // Auto-read the initial/resumed page when opening a story, and stop speech on unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [story.id, initialDictation]);
   useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [pageIndex]);
   useEffect(() => {
     if (dictation || !word) return;
-    const currentPage = story.pages[pageIndex];
-    const upcomingPage = story.pages[pageIndex + 1];
-    if (currentPage) prefetch(currentPage.text);
-    if (upcomingPage) prefetch(upcomingPage.text);
-    if (pageIndex >= story.pages.length - 1) prefetch(story.check.prompt);
+    const timer = window.setTimeout(() => {
+      const previousPage = story.pages[pageIndex - 1];
+      const currentPage = story.pages[pageIndex];
+      const upcomingPage = story.pages[pageIndex + 1];
+      if (upcomingPage) prefetch(upcomingPage.text);
+      if (previousPage) prefetch(previousPage.text);
+      if (currentPage) prefetch(currentPage.text);
+      if (pageIndex >= story.pages.length - 1) prefetch(story.check.prompt);
+    }, 180);
+    return () => window.clearTimeout(timer);
   }, [dictation, pageIndex, prefetch, story.check.prompt, story.pages, word]);
   useEffect(() => {
     if (initialDictation) return;
@@ -72,7 +86,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
     stop();
     setPageIndex(index);
     if (autoRead && story.pages[index]) {
-      speak(story.pages[index].text, 'Read story page');
+      speak(story.pages[index].text, 'Read story page', { restart: true });
     }
     updateProgress({ ...progress, read: progress.read || index === story.pages.length, pageIndex: index, lastOpenedAt: new Date().toISOString() });
   }, [progress, speak, stop, story.pages, updateProgress]);
@@ -119,7 +133,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
       if (event.key === 'ArrowLeft') {
         if (pageIndex > 0) {
           event.preventDefault();
-          if (!event.repeat) moveTo(pageIndex - 1);
+          if (!event.repeat) moveTo(pageIndex - 1, true);
         }
         return;
       }
@@ -161,7 +175,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
       if (!isCheck) moveTo(pageIndex + 1, true);
     },
     onSwipeRight: () => {
-      if (pageIndex > 0) moveTo(pageIndex - 1);
+      if (pageIndex > 0) moveTo(pageIndex - 1, true);
     },
   });
 
@@ -292,13 +306,13 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
         </div>
       </div>
       <nav className="story-navigation" aria-label="Story pages">
-        <Button variant="secondary" type="button" disabled={pageIndex === 0} onClick={() => moveTo(pageIndex - 1)}>Previous page</Button>
+        <Button variant="secondary" type="button" disabled={pageIndex === 0} onClick={() => moveTo(pageIndex - 1, true)}>Previous page</Button>
         <span>{isCheck ? 'Your turn' : `${pageIndex + 1} / ${story.pages.length}`}</span>
         {isCheck && nextStory ? (
           <div className="story-navigation-end">
             <Button variant="secondary" type="button" onClick={() => {
               setAnswer(null);
-              moveTo(0, false);
+              moveTo(0, true);
             }}>Read again</Button>
             <Button variant="primary" type="button" title={`Up next: ${nextStory.title}`} onClick={() => {
               stop();
@@ -308,7 +322,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
         ) : (
           <Button variant="primary" type="button" onClick={() => {
             if (isCheck) setAnswer(null);
-            moveTo(isCheck ? 0 : pageIndex + 1, !isCheck);
+            moveTo(isCheck ? 0 : pageIndex + 1, true);
           }}>{isCheck ? 'Read again' : pageIndex === story.pages.length - 1 ? 'Finish story' : 'Next page'}</Button>
         )}
       </nav>
