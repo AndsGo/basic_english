@@ -107,6 +107,25 @@ export interface ReinforcementPracticeSession {
   updatedAt: string;
 }
 
+export interface ProgressDatabaseRecords {
+  dayProgress: DayProgress[];
+  stepProgress: StepProgress[];
+  stepCompletions: StepCompletion[];
+  exerciseAttempts: ExerciseAttempt[];
+  sceneRemixAttempts: SceneRemixAttempt[];
+  userOutputs: UserOutput[];
+  pictureDescriptions: PictureDescription[];
+  wordProgress: WordProgress[];
+  reviewItems: ReviewItem[];
+  studyActivities: StudyActivity[];
+  masteryProgress: MasteryProgress[];
+  masteryReviewSessions: MasteryReviewSession[];
+  reinforcementPracticeSessions: ReinforcementPracticeSession[];
+  skillDayProgress: SkillDayProgress[];
+  skillAttempts: SkillAttempt[];
+  capabilityCheckAttempts: CapabilityCheckAttempt[];
+}
+
 export interface ProgressRepository {
   getDayProgress(dayId: string): Promise<DayProgress | null>;
   listDayProgress(): Promise<DayProgress[]>;
@@ -149,4 +168,6 @@ export interface ProgressRepository {
   deleteLocalRecording?(id: string): Promise<void>;
   saveCapabilityCheckAttempt?(attempt: CapabilityCheckAttempt): Promise<void>;
   listCapabilityCheckAttempts?(capabilityId?: string): Promise<CapabilityCheckAttempt[]>;
+  exportDatabaseRecords?(): Promise<ProgressDatabaseRecords>;
+  putDatabaseRecords?(records: Partial<ProgressDatabaseRecords>): Promise<void>;
 }

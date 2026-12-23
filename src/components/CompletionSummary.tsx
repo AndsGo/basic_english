@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Day, SceneRemixTask } from '../domain/types';
 import type { UserOutput } from '../storage/progressRepository';
 import { SceneRemixCard, type SceneRemixSubmitResult } from './SceneRemixCard';
+import { StudyCardAction } from './StudyCardAction';
 
 const completedChecklistLabels: Record<keyof UserOutput['checklist'], string> = {
   usedTargetPattern: "Used today's pattern",
@@ -34,6 +35,10 @@ export function CompletionSummary({
     .filter(([, isComplete]) => isComplete)
     .map(([key]) => completedChecklistLabels[key as keyof UserOutput['checklist']]);
   const hasSceneSummary = Boolean(output.scene?.sceneText.trim() || output.scene?.dialogue.trim());
+  const shareableLines =
+    output.scene && hasSceneSummary
+      ? [output.scene.sceneText.trim(), output.scene.dialogue.trim()].filter(Boolean)
+      : [output.text.trim()].filter(Boolean);
 
   return (
     <section className="completion-summary">
@@ -62,6 +67,16 @@ export function CompletionSummary({
             <li key={label}>{label}</li>
           ))}
         </ul>
+      )}
+      {shareableLines.length > 0 && (
+        <div className="completion-share-row">
+          <StudyCardAction
+            eyebrow={`Day ${day.dayNumber} · ${day.title}`}
+            title={`I can now say: ${day.goal}`}
+            lines={shareableLines}
+            fileSlug={day.id}
+          />
+        </div>
       )}
       <p>Review tomorrow: {reviewCount}</p>
       {learningReport}

@@ -6,6 +6,7 @@ import type { Word } from '../domain/types';
 import { useSpeech } from '../speech/SpeechProvider';
 import { PhoneticText } from './PhoneticText';
 import { SpeechButton } from './SpeechButton';
+import { StudyCardAction } from './StudyCardAction';
 import { loadStoryProgress, saveStoryProgress } from '../storage/storyProgress';
 import { DictationPractice } from './DictationPractice';
 import { storyDictationItems } from '../content/dictation';
@@ -274,6 +275,16 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
                     setSaveFeedback(saved ? 'Saved on this device.' : 'Kept for this visit.');
                   }}>Save my sentence</Button>
                   <SpeechButton text={sentence} label="Read my story sentence" />
+                  {Boolean(progress.sentence?.trim() || (saveFeedback && sentence.trim())) && (
+                    <StudyCardAction
+                      eyebrow={`Story · ${word.text}`}
+                      title={story.title}
+                      lines={[(sentence.trim() || progress.sentence || '').trim()]}
+                      highlightWord={word.text}
+                      imageUrl={story.pages[0]?.image}
+                      fileSlug={`story-${story.wordId}`}
+                    />
+                  )}
                 </div>
                 {saveFeedback && <p>{saveFeedback}</p>}
                 <details><summary>One possible sentence</summary><p>{story.practiceExamples.join(' · ')}</p></details>

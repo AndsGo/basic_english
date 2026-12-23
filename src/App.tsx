@@ -15,6 +15,8 @@ import { SpeechProvider } from './speech/SpeechProvider';
 import type { SpeechLanguage, SpeechRate } from './speech/speechService';
 import { resolveEffectiveTheme, type ThemePreference } from './theme';
 import { createIndexedDbProgressRepository } from './storage/indexedDbProgressRepository';
+import type { LearningPreferencesSnapshot } from './storage/learningBackup';
+import type { WordsLaunchRequest } from './components/WordsPage';
 
 const WordsPage = lazy(() => import('./components/WordsPage').then((module) => ({ default: module.WordsPage })));
 
@@ -73,6 +75,7 @@ export default function App() {
   const [reviewCount, setReviewCount] = useState(0);
   const [completedDayIds, setCompletedDayIds] = useState<string[]>([]);
   const [activeReviewDayIds, setActiveReviewDayIds] = useState<string[]>([]);
+  const [wordsLaunchRequest, setWordsLaunchRequest] = useState<WordsLaunchRequest | null>(null);
   const repository = useMemo(() => createIndexedDbProgressRepository(), []);
 
   const refreshProgressSummary = async () => {
@@ -104,7 +107,27 @@ export default function App() {
   }, [repository]);
 
   const handleTabChange = (tab: TabId) => {
+    if (tab !== 'words') setWordsLaunchRequest(null);
     setActiveTab(tab);
+    void refreshProgressSummary();
+  };
+
+  const handleOpenStarterStory = () => {
+    setWordsLaunchRequest({
+      nonce: Date.now(),
+      mode: 'stories',
+      openStarterStory: true,
+    });
+    setActiveTab('words');
+    void refreshProgressSummary();
+  };
+
+  const handleBackupImported = (preferences: LearningPreferencesSnapshot) => {
+    if (preferences.showChineseHelp !== undefined) setShowChineseHelp(preferences.showChineseHelp);
+    if (preferences.readingEnabled !== undefined) setReadingEnabled(preferences.readingEnabled);
+    if (preferences.speechRate !== undefined) setSpeechRate(preferences.speechRate);
+    if (preferences.speechLanguage !== undefined) setSpeechLanguage(preferences.speechLanguage);
+    if (preferences.themePreference !== undefined) setThemePreference(preferences.themePreference);
     void refreshProgressSummary();
   };
 
@@ -153,6 +176,7 @@ export default function App() {
             showChineseHelp={showChineseHelp}
             enableCapabilityChecks
             onProgressChange={() => void refreshProgressSummary()}
+            onOpenStarterStory={handleOpenStarterStory}
           />
         )}
         {activeTab === 'course' && (
@@ -173,6 +197,7 @@ export default function App() {
               course={basicEnglishCourse}
               repository={repository}
               showChineseHelp={showChineseHelp}
+              launchRequest={wordsLaunchRequest}
               onProgressChange={() => void refreshProgressSummary()}
               onEnableSpeech={() => setReadingEnabled(true)}
             />
@@ -195,6 +220,7 @@ export default function App() {
             onSpeechLanguageChange={setSpeechLanguage}
             themePreference={themePreference}
             onThemePreferenceChange={setThemePreference}
+            onBackupImported={handleBackupImported}
             totalDayCount={basicEnglishCourse.weeks.flatMap((week) => week.days).length}
           />
         )}

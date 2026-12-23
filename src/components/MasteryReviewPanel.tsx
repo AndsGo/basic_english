@@ -180,10 +180,10 @@ export function MasteryReviewPanel({
 
   if (!question) {
     return (
-      <section className="mastery-review-panel">
+      <section className="mastery-review-panel mastery-review-panel--empty">
         <h2>Mastery review</h2>
         <p className="mastery-review-completed">Completed {completedCount} of 8</p>
-        <p>No mastery review due today.</p>
+        <p className="mastery-review-empty-note">No mastery review due today.</p>
       </section>
     );
   }

@@ -6,6 +6,7 @@ import { normalizeSceneOutput } from '../domain/sceneOutput';
 import type {
   ExerciseAttempt,
   PictureDescription,
+  ProgressDatabaseRecords,
   ProgressRepository,
   ReinforcementPracticeSession,
   SceneRemixAttempt,
@@ -424,6 +425,139 @@ export function createIndexedDbProgressRepository(dbName = 'basic-english-progre
         ? await db.getAllFromIndex('capabilityCheckAttempts', 'byCapabilityId', capabilityId)
         : await db.getAll('capabilityCheckAttempts');
       return attempts.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    },
+    async exportDatabaseRecords(): Promise<ProgressDatabaseRecords> {
+      const db = await dbPromise;
+      const tx = db.transaction(
+        [
+          'dayProgress',
+          'stepProgress',
+          'stepCompletions',
+          'exerciseAttempts',
+          'sceneRemixAttempts',
+          'userOutputs',
+          'pictureDescriptions',
+          'wordProgress',
+          'reviewItems',
+          'studyActivities',
+          'masteryProgress',
+          'masteryReviewSessions',
+          'reinforcementPracticeSessions',
+          'skillDayProgress',
+          'skillAttempts',
+          'capabilityCheckAttempts',
+        ],
+        'readonly',
+      );
+      const [
+        dayProgress,
+        stepProgress,
+        stepCompletions,
+        exerciseAttempts,
+        sceneRemixAttempts,
+        userOutputs,
+        pictureDescriptions,
+        wordProgress,
+        reviewItems,
+        studyActivities,
+        masteryProgress,
+        masteryReviewSessions,
+        reinforcementPracticeSessions,
+        skillDayProgress,
+        skillAttempts,
+        capabilityCheckAttempts,
+      ] = await Promise.all([
+        tx.objectStore('dayProgress').getAll(),
+        tx.objectStore('stepProgress').getAll(),
+        tx.objectStore('stepCompletions').getAll(),
+        tx.objectStore('exerciseAttempts').getAll(),
+        tx.objectStore('sceneRemixAttempts').getAll(),
+        tx.objectStore('userOutputs').getAll(),
+        tx.objectStore('pictureDescriptions').getAll(),
+        tx.objectStore('wordProgress').getAll(),
+        tx.objectStore('reviewItems').getAll(),
+        tx.objectStore('studyActivities').getAll(),
+        tx.objectStore('masteryProgress').getAll(),
+        tx.objectStore('masteryReviewSessions').getAll(),
+        tx.objectStore('reinforcementPracticeSessions').getAll(),
+        tx.objectStore('skillDayProgress').getAll(),
+        tx.objectStore('skillAttempts').getAll(),
+        tx.objectStore('capabilityCheckAttempts').getAll(),
+      ]);
+      await tx.done;
+
+      return {
+        dayProgress,
+        stepProgress,
+        stepCompletions,
+        exerciseAttempts,
+        sceneRemixAttempts,
+        userOutputs: userOutputs.map(normalizeUserOutput),
+        pictureDescriptions,
+        wordProgress,
+        reviewItems,
+        studyActivities,
+        masteryProgress,
+        masteryReviewSessions,
+        reinforcementPracticeSessions,
+        skillDayProgress,
+        skillAttempts,
+        capabilityCheckAttempts,
+      };
+    },
+    async putDatabaseRecords(records) {
+      const db = await dbPromise;
+      const tx = db.transaction(
+        [
+          'dayProgress',
+          'stepProgress',
+          'stepCompletions',
+          'exerciseAttempts',
+          'sceneRemixAttempts',
+          'userOutputs',
+          'pictureDescriptions',
+          'wordProgress',
+          'reviewItems',
+          'studyActivities',
+          'masteryProgress',
+          'masteryReviewSessions',
+          'reinforcementPracticeSessions',
+          'skillDayProgress',
+          'skillAttempts',
+          'capabilityCheckAttempts',
+        ],
+        'readwrite',
+      );
+      for (const item of records.dayProgress ?? []) void tx.objectStore('dayProgress').put(item);
+      for (const item of records.stepProgress ?? []) void tx.objectStore('stepProgress').put(item);
+      for (const item of records.stepCompletions ?? []) void tx.objectStore('stepCompletions').put(item);
+      for (const item of records.exerciseAttempts ?? []) void tx.objectStore('exerciseAttempts').put(item);
+      for (const item of records.sceneRemixAttempts ?? []) void tx.objectStore('sceneRemixAttempts').put(item);
+      for (const item of records.userOutputs ?? []) {
+        void tx.objectStore('userOutputs').put(
+          normalizeUserOutput({
+            ...item,
+            id: item.id || `output-${item.dayId}`,
+            sentenceCount: item.sentenceCount ?? 0,
+          }),
+        );
+      }
+      for (const item of records.pictureDescriptions ?? []) void tx.objectStore('pictureDescriptions').put(item);
+      for (const item of records.wordProgress ?? []) void tx.objectStore('wordProgress').put(item);
+      for (const item of records.reviewItems ?? []) void tx.objectStore('reviewItems').put(item);
+      for (const item of records.studyActivities ?? []) void tx.objectStore('studyActivities').put(item);
+      for (const item of records.masteryProgress ?? []) void tx.objectStore('masteryProgress').put(item);
+      for (const item of records.masteryReviewSessions ?? []) void tx.objectStore('masteryReviewSessions').put(item);
+      for (const item of records.reinforcementPracticeSessions ?? []) {
+        void tx.objectStore('reinforcementPracticeSessions').put({
+          ...item,
+          id: item.id || reinforcementPracticeSessionId(item.localDate, item.insightId),
+        });
+      }
+      for (const item of records.skillDayProgress ?? []) void tx.objectStore('skillDayProgress').put(item);
+      for (const item of records.skillAttempts ?? []) void tx.objectStore('skillAttempts').put(item);
+      for (const item of records.capabilityCheckAttempts ?? []) void tx.objectStore('capabilityCheckAttempts').put(item);
+      await tx.done;
     },
   };
 }

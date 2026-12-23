@@ -161,6 +161,7 @@ export function TodayPage({
   showChineseHelp = false,
   enableCapabilityChecks = false,
   onProgressChange,
+  onOpenStarterStory,
 }: {
   course: Course;
   repository: ProgressRepository;
@@ -171,6 +172,7 @@ export function TodayPage({
   showChineseHelp?: boolean;
   enableCapabilityChecks?: boolean;
   onProgressChange?: () => void;
+  onOpenStarterStory?: () => void;
 }) {
   const allDays = useMemo(() => course.weeks.flatMap((week) => week.days), [course.weeks]);
   const orderedDayIds = useMemo(() => allDays.map((courseDay) => courseDay.id), [allDays]);
@@ -803,6 +805,22 @@ export function TodayPage({
                     onProgressChange?.();
                   }}
                 />
+                {day.id === orderedDayIds[0] && capabilityCheckTask && !isCapabilityCheckComplete && onOpenStarterStory && (
+                  <aside className="starter-story-callout" aria-label="Beginner story warm-up">
+                    <div className="starter-story-copy">
+                      <p className="eyebrow">New to English?</p>
+                      <p>Warm up with a 1-minute illustrated audio story before writing full sentences.</p>
+                      {showChineseHelp && (
+                        <p lang="zh" className="muted">
+                          刚开始学英语觉得直接写句子有难度？可以先听读一本 1 分钟有声小绘本找找语感。
+                        </p>
+                      )}
+                    </div>
+                    <Button variant="secondary" type="button" onClick={onOpenStarterStory}>
+                      Read a 1-minute story first
+                    </Button>
+                  </aside>
+                )}
                 {capabilityCheckTask && (
                   <CapabilityCheckPanel
                     task={capabilityCheckTask}

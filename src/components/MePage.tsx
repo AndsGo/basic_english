@@ -1,6 +1,6 @@
 import { Button } from './ui/Button';
 import { RadioGroup, Switch } from './ui/SelectionControls';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { getCapabilityStates, getScenarioCapabilityMasteryState } from '../domain/capabilities';
 import type { MasteryProgress, ScenarioMasteryState } from '../domain/mastery';
 import type { DayProgress } from '../domain/progress';
@@ -21,6 +21,14 @@ import { SpeechButton } from './SpeechButton';
 import { getLatestCapabilityAttempts, type CapabilityCheckAttempt } from '../domain/capabilityCheck';
 import { capabilityChecksByDayId, type CapabilityCheckTask } from '../content/capabilityChecks';
 import { loadStoryProgress } from '../storage/storyProgress';
+import {
+  exportLearningBackup,
+  importLearningBackup,
+  LearningBackupError,
+  serializeLearningBackup,
+  type LearningPreferencesSnapshot,
+} from '../storage/learningBackup';
+import { toLocalDateString } from '../domain/mastery';
 
 const DEFAULT_TOTAL_DAY_COUNT = 7;
 const VOICE_PREVIEW_ID = 'me-settings-voice-preview';
@@ -98,6 +106,7 @@ export function MePage({
   onSpeechLanguageChange,
   themePreference = 'system',
   onThemePreferenceChange,
+  onBackupImported,
   totalDayCount = DEFAULT_TOTAL_DAY_COUNT,
 }: {
   repository: ProgressRepository;
@@ -115,9 +124,16 @@ export function MePage({
   onSpeechLanguageChange?: (speechLanguage: SpeechLanguage) => void;
   themePreference?: ThemePreference;
   onThemePreferenceChange?: (themePreference: ThemePreference) => void;
+  onBackupImported?: (preferences: LearningPreferencesSnapshot) => void;
   totalDayCount?: number;
 }) {
   const optionalSpeech = useOptionalSpeech();
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<MeViewMode>('all');
   const [showAllCapabilities, setShowAllCapabilities] = useState(false);
   const [expressionFilter, setExpressionFilter] = useState<ExpressionFilter>('all');
@@ -149,7 +165,7 @@ export function MePage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadNonce]);
 
   useEffect(() => {
     let isMounted = true;
@@ -204,7 +220,60 @@ export function MePage({
     return () => {
       isMounted = false;
     };
-  }, [repository]);
+  }, [repository, reloadNonce]);
+
+  const handleExportBackup = async () => {
+    setIsExportingBackup(true);
+    setBackupError(null);
+    setBackupStatus(null);
+    try {
+      const snapshot = await exportLearningBackup(repository);
+      const json = serializeLearningBackup(snapshot);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `basic-english-backup-${toLocalDateString(new Date())}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setBackupStatus('Backup file downloaded.');
+    } catch {
+      setBackupError('Could not export backup. Please try again.');
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
+
+  const handleImportFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsImportingBackup(true);
+    setBackupError(null);
+    setBackupStatus(null);
+    try {
+      const rawText = await file.text();
+      const { snapshot, summary } = await importLearningBackup(repository, rawText);
+      setReloadNonce((current) => current + 1);
+      onBackupImported?.(snapshot.preferences);
+      setBackupStatus(
+        `Backup merged: ${summary.completedDayCount} completed day${summary.completedDayCount === 1 ? '' : 's'}, ` +
+          `${summary.storyReadCount} stor${summary.storyReadCount === 1 ? 'y' : 'ies'} read, ` +
+          `${summary.savedExpressionCount} saved expression${summary.savedExpressionCount === 1 ? '' : 's'}.`,
+      );
+    } catch (error) {
+      setBackupError(
+        error instanceof LearningBackupError
+          ? error.message
+          : 'Could not import backup. Your existing progress was not changed.',
+      );
+    } finally {
+      setIsImportingBackup(false);
+    }
+  };
 
   const completedDayIds = useMemo(() => days.filter(isCompletedDay).map((day) => day.dayId), [days]);
   const completedDayCount = completedDayIds.length;
@@ -704,6 +773,60 @@ export function MePage({
               ]}
             />
           )}
+
+          <div className="me-backup-box" aria-label="Learning backup">
+            <div className="me-backup-copy">
+              <h4>Data &amp; Backup</h4>
+              <p className="muted">
+                Export your learning progress as a JSON file, or merge a backup from another device without losing existing records.
+              </p>
+              {showChineseHelp && (
+                <p lang="zh" className="muted">
+                  将学习记录导出为本地备份文件，或导入合并其他设备的备份（保留较新进度，不会清空当前记录）。
+                </p>
+              )}
+            </div>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              aria-label="Choose backup file"
+              onChange={(event) => void handleImportFileChange(event)}
+            />
+            <div className="me-backup-actions">
+              <Button
+                variant="secondary"
+                type="button"
+                loading={isExportingBackup}
+                loadingLabel="Exporting..."
+                disabled={isImportingBackup}
+                onClick={() => void handleExportBackup()}
+              >
+                Export backup
+              </Button>
+              <Button
+                variant="secondary"
+                type="button"
+                loading={isImportingBackup}
+                loadingLabel="Importing..."
+                disabled={isExportingBackup}
+                onClick={() => backupInputRef.current?.click()}
+              >
+                Import backup
+              </Button>
+            </div>
+            {backupStatus && (
+              <p className="helper-text" role="status">
+                {backupStatus}
+              </p>
+            )}
+            {backupError && (
+              <p className="ui-field-error" role="alert">
+                {backupError}
+              </p>
+            )}
+          </div>
         </section>
       )}
 

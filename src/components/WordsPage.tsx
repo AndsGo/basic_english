@@ -1,6 +1,6 @@
 import { Select, TextField } from './ui/TextFields';
 import { Button } from './ui/Button';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { basicEnglishWordList } from '../content/basicEnglish850';
 import { wordFlashcardImages } from '../content/wordFlashcardImages';
 import { createWordReviewItem, hasActiveWordReviewItem, resolveReviewItem } from '../domain/review';
@@ -12,7 +12,13 @@ import { WordFlashcards } from './WordFlashcards';
 import { StoryLibrary } from './StoryLibrary';
 import { wordStories } from '../content/wordStories';
 
-type WordsMode = 'list' | 'flashcards' | 'library' | 'stories';
+export type WordsMode = 'list' | 'flashcards' | 'library' | 'stories';
+export interface WordsLaunchRequest {
+  nonce: number;
+  mode: WordsMode;
+  storyId?: string;
+  openStarterStory?: boolean;
+}
 type LibraryFilter = 'all' | 'course' | 'future';
 type ListStoryFilter = 'all' | 'stories';
 
@@ -24,6 +30,7 @@ export function WordsPage({
   repository,
   showChineseHelp = false,
   imageByWordId = wordFlashcardImages,
+  launchRequest,
   onProgressChange,
   onEnableSpeech,
 }: {
@@ -31,18 +38,10 @@ export function WordsPage({
   repository: ProgressRepository;
   showChineseHelp?: boolean;
   imageByWordId?: Partial<Record<string, string>>;
+  launchRequest?: WordsLaunchRequest | null;
   onProgressChange?: () => void;
   onEnableSpeech?: () => void;
 }) {
-  const [mode, setMode] = useState<WordsMode>('list');
-  const [selectedStoryId, setSelectedStoryId] = useState<string>();
-  const [listQuery, setListQuery] = useState('');
-  const [listStage, setListStage] = useState('all');
-  const [listStoryFilter, setListStoryFilter] = useState<ListStoryFilter>('all');
-  const [listLimit, setListLimit] = useState(LIST_VISIBLE_LIMIT);
-  const [libraryQuery, setLibraryQuery] = useState('');
-  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('all');
-  const [libraryLimit, setLibraryLimit] = useState(LIBRARY_VISIBLE_LIMIT);
   const availableStories = useMemo(
     () =>
       wordStories
@@ -50,6 +49,29 @@ export function WordsPage({
         .sort((left, right) => left.week - right.week || left.courseWeek - right.courseWeek),
     [course.words],
   );
+  const [mode, setMode] = useState<WordsMode>(() => launchRequest?.mode ?? 'list');
+  const [selectedStoryId, setSelectedStoryId] = useState<string | undefined>(() =>
+    launchRequest?.openStarterStory
+      ? launchRequest.storyId ?? availableStories[0]?.id
+      : launchRequest?.storyId,
+  );
+  const [listQuery, setListQuery] = useState('');
+  const [listStage, setListStage] = useState('all');
+  const [listStoryFilter, setListStoryFilter] = useState<ListStoryFilter>('all');
+  const [listLimit, setListLimit] = useState(LIST_VISIBLE_LIMIT);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>('all');
+  const [libraryLimit, setLibraryLimit] = useState(LIBRARY_VISIBLE_LIMIT);
+
+  useEffect(() => {
+    if (!launchRequest) return;
+    setMode(launchRequest.mode);
+    setSelectedStoryId(
+      launchRequest.openStarterStory
+        ? launchRequest.storyId ?? availableStories[0]?.id
+        : launchRequest.storyId,
+    );
+  }, [availableStories, launchRequest]);
   const storyWordIds = useMemo(() => new Set(availableStories.map((story) => story.wordId)), [availableStories]);
   const normalizedListQuery = listQuery.trim().toLowerCase();
   const filteredCourseWords = useMemo(
