@@ -437,12 +437,12 @@ function drawStudyCardCanvas(
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.muted;
-  ctx.font = '500 21px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
-  ctx.fillText('Written in my own words · Basic English 52 Weeks', 128, 1194);
+  ctx.font = '500 20px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('Basic English · 52-Week Course', 128, 1194);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = PALETTE.primary;
-  ctx.font = '600 21px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '600 20px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText(siteLabel, 952, 1194);
 }
 
