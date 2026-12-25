@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import catalog from './storybookCatalog.json';
+import { basicEnglishCourse } from './course';
 import { storyDictationItems, wordDictationRules } from './dictation';
-import { gradeDictationAnswer } from '../domain/dictation';
+import { gradeDictationAnswer, maskDictationClue } from '../domain/dictation';
 import { loadDictationProgress, saveDictationProgress } from '../storage/dictationProgress';
 import { createDictationSession } from '../domain/dictation';
 
@@ -52,10 +53,16 @@ describe('reviewed dictation content', () => {
     localStorage.clear();
   });
 
-  it('excludes ambiguous isolated pronunciations without accepting a different taught sense', () => {
+  it('marks ambiguous isolated pronunciations as requiring context clues without accepting a different taught sense', () => {
     for (const id of ['i', 'eye', 'be', 'bee', 'see', 'sea', 'right', 'write', 'read', 'red', 'there', 'their', 'to', 'two', 'for', 'four', 'one', 'sun', 'son', 'record', 'wind']) {
-      expect(wordDictationRules[id].exclusionReason, id).toBeTruthy();
+      expect(wordDictationRules[id].requiresContext, id).toBe(true);
       expect(wordDictationRules[id].acceptedAlternatives, id).toBeUndefined();
+    }
+    for (const word of basicEnglishCourse.words) {
+      if (wordDictationRules[word.id]?.requiresContext) {
+        const clue = maskDictationClue(word.example, word.text, word.definition);
+        expect(clue, word.id).toContain('___');
+      }
     }
     expect(wordDictationRules.book).toBeUndefined();
   });
@@ -65,7 +72,7 @@ describe('reviewed dictation content', () => {
     expect(wordDictationRules.gray.acceptedAlternatives).toEqual(['grey']);
     expect(storyDictationItems['story-32-art'][1].acceptedAlternatives).toEqual(['I make a picture with colours.']);
     for (const rule of Object.values(wordDictationRules)) {
-      expect(Boolean(rule.exclusionReason) !== Boolean(rule.acceptedAlternatives)).toBe(true);
+      expect(Boolean(rule.requiresContext) !== Boolean(rule.acceptedAlternatives)).toBe(true);
     }
   });
 });

@@ -20,6 +20,7 @@ import type {
   WordProgress,
 } from './progressRepository';
 import { loadStoryProgress, saveStoryProgress, type StoryProgress } from './storyProgress';
+import { loadAllStoryDictationMemory, saveStoryDictationMemory } from '../domain/storyMemory';
 
 export const LEARNING_SNAPSHOT_APP = 'basic-english' as const;
 export const LEARNING_SNAPSHOT_VERSION = 1 as const;
@@ -207,11 +208,25 @@ function mergeWordProgressRecord(local: WordProgress, incoming: WordProgress): W
     compareIso(incoming.lastSeenAt, local.lastSeenAt) >= 0
       ? incoming.lastSeenAt ?? local.lastSeenAt
       : local.lastSeenAt ?? incoming.lastSeenAt;
+  const lastPracticedAt =
+    compareIso(incoming.lastPracticedAt, local.lastPracticedAt) >= 0
+      ? incoming.lastPracticedAt ?? local.lastPracticedAt
+      : local.lastPracticedAt ?? incoming.lastPracticedAt;
+  const attempts = Math.max(local.attempts ?? 0, incoming.attempts ?? 0);
+  const firstTryCorrectCount = Math.max(local.firstTryCorrectCount ?? 0, incoming.firstTryCorrectCount ?? 0);
+  const retryCorrectCount = Math.max(local.retryCorrectCount ?? 0, incoming.retryCorrectCount ?? 0);
+  const wrongCount = Math.max(local.wrongCount ?? 0, incoming.wrongCount ?? 0);
+
   return {
     ...winner,
     seenCount: Math.max(local.seenCount ?? 0, incoming.seenCount ?? 0),
     correctCount: Math.max(local.correctCount ?? 0, incoming.correctCount ?? 0),
+    ...(attempts > 0 ? { attempts } : {}),
+    ...(firstTryCorrectCount > 0 ? { firstTryCorrectCount } : {}),
+    ...(retryCorrectCount > 0 ? { retryCorrectCount } : {}),
+    ...(wrongCount > 0 ? { wrongCount } : {}),
     ...(lastSeenAt ? { lastSeenAt } : {}),
+    ...(lastPracticedAt ? { lastPracticedAt } : {}),
   };
 }
 
@@ -268,12 +283,29 @@ function mergeStoryProgressEntry(local: StoryProgress, incoming: StoryProgress):
   const pageIndex = newer.pageIndex ?? older.pageIndex;
   const lastOpenedAt = newer.lastOpenedAt ?? older.lastOpenedAt;
 
+  let dictation = local.dictation ?? incoming.dictation;
+  if (local.dictation && incoming.dictation) {
+    const incomingDictationNewer =
+      compareIso(incoming.dictation.lastPracticedAt, local.dictation.lastPracticedAt) >= 0;
+    const winnerDict = incomingDictationNewer ? incoming.dictation : local.dictation;
+    dictation = {
+      ...winnerDict,
+      attempts: Math.max(local.dictation.attempts, incoming.dictation.attempts),
+      bestAccuracy: Math.max(local.dictation.bestAccuracy, incoming.dictation.bestAccuracy),
+      stage:
+        local.dictation.stage === 'mastered' || incoming.dictation.stage === 'mastered'
+          ? 'mastered'
+          : 'practiced',
+    };
+  }
+
   return {
     read: Boolean(local.read || incoming.read),
     ...(answer ? { answer } : {}),
     sentence,
     ...(pageIndex !== undefined ? { pageIndex } : {}),
     ...(lastOpenedAt ? { lastOpenedAt } : {}),
+    ...(dictation ? { dictation } : {}),
   };
 }
 
@@ -468,9 +500,16 @@ function readLocalStorageStoryProgress(storage: Storage | undefined): Record<str
     return {};
   }
 
+  const dictationById = loadAllStoryDictationMemory(storage);
+  for (const storyId of Object.keys(dictationById)) {
+    storyIds.add(storyId);
+  }
+
   const records: Record<string, StoryProgress> = {};
   for (const storyId of storyIds) {
-    records[storyId] = loadStoryProgress(storyId);
+    const base = loadStoryProgress(storyId);
+    const dictation = dictationById[storyId] ?? base.dictation;
+    records[storyId] = dictation ? { ...base, dictation } : base;
   }
   return records;
 }
@@ -578,7 +617,7 @@ async function exportFallbackDatabaseRecords(repository: ProgressRepository): Pr
     repository.listSceneRemixAttempts(),
     repository.listUserOutputs(),
     repository.listPictureDescriptions(),
-    repository.listReviewWords(),
+    repository.listWordProgress ? repository.listWordProgress() : repository.listReviewWords(),
     repository.listReviewItems(),
     repository.listStudyActivities(),
     repository.listMasteryProgress(),
@@ -736,6 +775,27 @@ export function parseLearningBackup(rawInput: string | unknown): LearningSnapsho
           ? { pageIndex: value.pageIndex }
           : {}),
         ...(typeof value.lastOpenedAt === 'string' ? { lastOpenedAt: value.lastOpenedAt } : {}),
+        ...(isPlainObject(value.dictation) &&
+        typeof value.dictation.attempts === 'number' &&
+        typeof value.dictation.firstCorrectPages === 'number' &&
+        typeof value.dictation.totalPages === 'number' &&
+        typeof value.dictation.lastAccuracy === 'number' &&
+        typeof value.dictation.bestAccuracy === 'number' &&
+        (value.dictation.stage === 'practiced' || value.dictation.stage === 'mastered') &&
+        typeof value.dictation.lastPracticedAt === 'string'
+          ? {
+              dictation: {
+                attempts: value.dictation.attempts,
+                firstCorrectPages: value.dictation.firstCorrectPages,
+                totalPages: value.dictation.totalPages,
+                lastAccuracy: value.dictation.lastAccuracy,
+                bestAccuracy: value.dictation.bestAccuracy,
+                stage: value.dictation.stage,
+                ...(typeof value.dictation.dueAt === 'string' ? { dueAt: value.dictation.dueAt } : {}),
+                lastPracticedAt: value.dictation.lastPracticedAt,
+              },
+            }
+          : {}),
       };
     }
   }
@@ -831,7 +891,19 @@ export async function importLearningBackup(
 
   const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
   for (const [storyId, progress] of Object.entries(merged.snapshot.storyProgress)) {
-    saveStoryProgress(storyId, progress);
+    const { dictation, ...readingProgress } = progress;
+    if (dictation) {
+      saveStoryDictationMemory(storyId, dictation, storage);
+    }
+    const hasReadingState =
+      readingProgress.read ||
+      Boolean(readingProgress.answer) ||
+      Boolean(readingProgress.sentence?.trim()) ||
+      readingProgress.pageIndex !== undefined ||
+      Boolean(readingProgress.lastOpenedAt);
+    if (hasReadingState) {
+      saveStoryProgress(storyId, readingProgress);
+    }
   }
   if (storage) {
     try {

@@ -39,6 +39,11 @@ function isSession(value: unknown, source: DictationSource, sourceId: string): v
   if (session.originalSessionId !== undefined || session.originalSummary !== undefined) {
     if (typeof session.originalSessionId !== 'string' || !session.originalSessionId || !isSummary(session.originalSummary)) return false;
   }
+  if (session.originalItemIds !== undefined) {
+    if (!Array.isArray(session.originalItemIds) || !session.originalItemIds.length
+      || session.originalItemIds.some((id) => typeof id !== 'string' || !id)
+      || new Set(session.originalItemIds).size !== session.originalItemIds.length) return false;
+  }
   return session.itemIds.every((id, index) => {
     if (!Object.hasOwn(session.items, id)) return false;
     const item = session.items[id];

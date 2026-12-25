@@ -33,16 +33,23 @@ const shortcutGroups: Array<{ title: string; items: Array<{ keys: string; action
     title: 'Flashcards & Stories',
     items: [
       { keys: 'Space / ↑ ↓', action: 'Flip flashcard (or click card surface)' },
-      { keys: '← / →', action: 'Previous or next flashcard / story page' },
-      { keys: 'R', action: 'Replay current word or story page audio' },
-      { keys: '1 / 2', action: 'Add flashcard to review / Mark known' },
+      { keys: '← / → (or Space / Enter)', action: 'Turn flashcard or story page' },
+      { keys: 'R / S', action: 'Replay current word, story page, or question (normal / slow)' },
+      { keys: '1 / 2', action: 'Mark flashcard review/known, or answer story check' },
+      { keys: 'Enter / Ctrl + Enter', action: 'Save your story sentence / Listen to your sentence' },
+      { keys: 'D', action: 'Open dictation from flashcards or story check' },
     ],
   },
   {
     title: 'Dictation',
     items: [
-      { keys: 'Enter', action: 'Check answer or move to next item' },
-      { keys: 'Ctrl + Enter', action: 'Replay dictation audio' },
+      { keys: 'Enter', action: 'Check answer, next item, or continue next round' },
+      { keys: 'Ctrl / Cmd + Enter', action: 'Replay dictation audio' },
+      { keys: 'Ctrl / Cmd + Shift + Enter', action: 'Play dictation audio slowly' },
+      { keys: 'Alt + Enter', action: 'Play word in example sentence' },
+      { keys: 'R / S / E (after check)', action: 'Replay normal / slow / example audio' },
+      { keys: '1 / 2 (after check or summary)', action: 'Add to review (or missed words) / Mark known' },
+      { keys: 'Esc', action: 'Close story context or exit dictation' },
     ],
   },
 ];

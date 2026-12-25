@@ -22,8 +22,7 @@ it('offers dictation before comprehension and preserves story records across con
   await user.click(screen.getByRole('button', { name: 'Finish story' }));
   const key = 'basic-english-story-give-a-book-progress';
   const before = localStorage.getItem(key);
-  await user.click(screen.getByRole('button', { name: 'Practice dictation' }));
-  await user.click(screen.getByRole('button', { name: 'Start' }));
+  await user.keyboard('d');
   expect(screen.queryByText(giveStory.pages[0].text)).not.toBeInTheDocument();
   expect(screen.queryByText('我的朋友没有书。')).not.toBeInTheDocument();
   expect(screen.getByRole('img')).toHaveAttribute('src', giveStory.pages[0].image);
@@ -33,12 +32,12 @@ it('offers dictation before comprehension and preserves story records across con
   expect(screen.getByText(giveStory.pages[0].text)).toBeInTheDocument();
   expect(screen.getByRole('img')).toBeInTheDocument();
   service.speak.mockClear();
-  await user.click(screen.getByRole('button', { name: 'Return to dictation' }));
+  await user.keyboard('{Escape}');
   expect(service.speak).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
   expect(screen.getByText('Answer shown. Listen and compare.')).toBeInTheDocument();
   expect(localStorage.getItem(key)).toBe(before);
-  await user.click(screen.getByRole('button', { name: 'Back to Your turn' }));
+  await user.keyboard('{Escape}');
   expect(localStorage.getItem(key)).toBe(before);
   expect(screen.getByRole('heading', { name: 'Your turn' })).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'Your sentence' })).not.toBeInTheDocument();
@@ -53,7 +52,6 @@ it('retains an unsaved expression and comprehension answer while practicing dict
   await user.type(screen.getByRole('textbox', { name: 'Your sentence' }), 'I give a cup.');
   const before = localStorage.getItem('basic-english-story-give-a-book-progress');
   await user.click(screen.getByRole('button', { name: 'Practice dictation' }));
-  await user.click(screen.getByRole('button', { name: 'Start' }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   await user.click(screen.getByRole('button', { name: 'Skip' }));
   await user.click(screen.getByRole('button', { name: 'Back to Your turn' }));
@@ -212,4 +210,51 @@ it('supports ArrowLeft/Right, R, 1-3, Escape shortcuts, horizontal swipe, and Ne
   // Escape exits story reader when no details or input is focused
   await user.keyboard('{Escape}');
   expect(onExitStory).toHaveBeenCalledTimes(1);
+});
+
+it('completes the full story reading, question narration, sentence writing, and Next story transition via keyboard alone', async () => {
+  const user = userEvent.setup();
+  const openNextStory = vi.fn();
+  render(
+    <SpeechProvider enabled rate="normal" service={service}>
+      <WordStory
+        words={basicEnglishCourse.words}
+        showChineseHelp={false}
+        story={giveStory}
+        nextStory={{ title: 'Where is my bag?', open: openNextStory }}
+      />
+    </SpeechProvider>,
+  );
+
+  // S plays current page slowly; Space and Enter advance pages
+  await user.keyboard('s');
+  expect(service.speak).toHaveBeenLastCalledWith(giveStory.pages[0].text, 'slow', 'en-US');
+  await user.keyboard(' ');
+  expect(screen.getByText('2 / 4')).toBeInTheDocument();
+  await user.keyboard('{Enter}');
+  expect(screen.getByText('3 / 4')).toBeInTheDocument();
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByText('4 / 4')).toBeInTheDocument();
+
+  // Advancing from Page 4 to Your turn automatically speaks the question prompt
+  service.speak.mockClear();
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('heading', { name: 'Your turn' })).toBeInTheDocument();
+  expect(service.speak).toHaveBeenLastCalledWith(giveStory.check.prompt, 'normal', 'en-US');
+
+  // Selecting the correct option via number key auto-focuses Your sentence textarea
+  await user.keyboard(String(giveStory.check.correctIndex + 1));
+  const sentenceBox = screen.getByRole('textbox', { name: 'Your sentence' });
+  expect(sentenceBox).toHaveFocus();
+
+  // Type sentence, Ctrl+Enter reads own sentence, Enter saves and focuses Next story, Enter opens next story
+  await user.type(sentenceBox, 'I give tea to my friend.');
+  service.speak.mockClear();
+  await user.keyboard('{Control>}{Enter}{/Control}');
+  expect(service.speak).toHaveBeenLastCalledWith('I give tea to my friend.', 'normal', 'en-US');
+  await user.keyboard('{Enter}');
+  expect(screen.getByText('Saved on this device.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Next story' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(openNextStory).toHaveBeenCalledOnce();
 });

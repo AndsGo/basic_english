@@ -83,6 +83,17 @@ export interface WordProgress {
   correctCount: number;
   lastSeenAt?: string;
   updatedAt: string;
+  memoryStage?: 'new' | 'learning' | 'familiar' | 'stable' | 'mastered';
+  isWeak?: boolean;
+  consecutiveCorrect?: number;
+  attempts?: number;
+  firstTryCorrectCount?: number;
+  retryCorrectCount?: number;
+  wrongCount?: number;
+  dueAt?: string;
+  lastPracticedAt?: string;
+  lastWrongDraft?: string;
+  manualMastered?: boolean;
 }
 
 export interface StudyActivity {
@@ -144,6 +155,7 @@ export interface ProgressRepository {
   getPictureDescription(dayId: string): Promise<PictureDescription | null>;
   listPictureDescriptions(): Promise<PictureDescription[]>;
   saveWordProgress(progress: WordProgress): Promise<void>;
+  listWordProgress?(): Promise<WordProgress[]>;
   listReviewWords(): Promise<WordProgress[]>;
   saveReviewItem(item: ReviewItem): Promise<void>;
   listReviewItems(status?: ReviewItem['status']): Promise<ReviewItem[]>;

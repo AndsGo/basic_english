@@ -14,6 +14,7 @@ it('switches stories and restores their independent reading and answer records',
   const repository = createRepository();
   const saveWordProgress = vi.spyOn(repository, 'saveWordProgress');
   renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={repository} />);
+  await user.click(screen.getByRole('button', { name: 'List' }));
   await user.click(screen.getByRole('button', { name: 'Read a story with under' }));
   expect(screen.getByRole('heading', { name: 'Where is my bag?' })).toBeInTheDocument();
   for (let index = 0; index < 3; index++) await user.click(screen.getByRole('button', { name: 'Next page' }));
@@ -99,6 +100,9 @@ function createRepository(): ProgressRepository {
         wordProgress.push(progress);
       }
     },
+    async listWordProgress() {
+      return [...wordProgress];
+    },
     async listReviewWords() {
       return wordProgress.filter((progress) => progress.status === 'review' || progress.status === 'seen');
     },
@@ -131,23 +135,33 @@ function createRepository(): ProgressRepository {
 }
 
 describe('WordsPage', () => {
-  it('defaults to the existing list mode', () => {
+  it('defaults to the Practice training dashboard and switches cleanly to List mode', async () => {
+    const user = userEvent.setup();
     renderWithSpeech(<WordsPage course={week1Course} repository={createRepository()} />);
 
     expect(screen.getByRole('heading', { name: 'Course Words' })).toBeInTheDocument();
-    expect(screen.getByText('the word for a person or thing')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Practice' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Word training dashboard')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start \d+-word session/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('the word for a person or thing')).toBeInTheDocument();
     expect(screen.queryByLabelText('Word flashcards')).not.toBeInTheDocument();
   });
 
-  it('shows phonetics in list mode', () => {
+  it('shows phonetics in list mode', async () => {
+    const user = userEvent.setup();
     renderWithSpeech(<WordsPage course={week1Course} repository={createRepository()} />);
+    await user.click(screen.getByRole('button', { name: 'List' }));
 
     expect(screen.getByText('/neɪm/')).toBeInTheDocument();
   });
 
-  it('keeps phonetics visible when Chinese help is off', () => {
+  it('keeps phonetics visible when Chinese help is off', async () => {
+    const user = userEvent.setup();
     renderWithSpeech(<WordsPage course={week1Course} repository={createRepository()} />);
+    await user.click(screen.getByRole('button', { name: 'List' }));
 
     expect(screen.getByText('/neɪm/')).toBeInTheDocument();
     expect(screen.queryByText(/Chinese:/)).not.toBeInTheDocument();
@@ -269,6 +283,7 @@ describe('WordsPage', () => {
   it('paginates and filters the 900+ course words list by search query and story availability', async () => {
     const user = userEvent.setup();
     renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={createRepository()} />);
+    await user.click(screen.getByRole('button', { name: 'List' }));
 
     expect(screen.getByText(/Showing 120 of \d+ words\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show more words' }));
@@ -279,5 +294,76 @@ describe('WordsPage', () => {
 
     await user.type(screen.getByRole('searchbox', { name: 'Search course words' }), 'give');
     expect(screen.getByRole('button', { name: 'Read a story with give' })).toBeInTheDocument();
+  });
+
+  it('runs the recognize-then-spell Smart 10 loop, updates memory mastery & accuracy in List, and chains to the next words without restarting from word #1', async () => {
+    const user = userEvent.setup();
+    const repository = createRepository();
+    const smallCourse = {
+      ...week1Course,
+      words: week1Course.words.slice(0, 4),
+    };
+    renderWithSpeech(<WordsPage course={smallCourse} repository={repository} />);
+
+    // Round 1: 4 new words -> Step 1 rapid recognition preview first ("先认再拼")
+    await user.click(screen.getByRole('button', { name: 'Start 4-word session' }));
+    expect(screen.getByLabelText('New word preview')).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 2 · New word 1 of 4/)).toBeInTheDocument();
+
+    // Mark word #1 as Already mastered via keyboard '2', then advance through remaining 3 preview cards via Enter
+    await user.keyboard('2');
+    await waitFor(() => {
+      expect(screen.getByText(/Step 1 of 2 · New word 2 of 4/)).toBeInTheDocument();
+    });
+    await user.keyboard('{Enter}');
+    expect(screen.getByText(/Step 1 of 2 · New word 3 of 4/)).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Start spelling (3 words)' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    // Step 2: Dictation check on the remaining 3 words (word #2 correct, word #3 correct, word #4 skipped)
+    const [w1, w2, w3, w4] = smallCourse.words;
+    expect(screen.getByLabelText('Dictation practice')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), w2.text);
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+
+    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), w3.text);
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    // Summary shows memory level-up changes and tomorrow schedule
+    expect(screen.getByLabelText('Memory progress changes')).toHaveTextContent(/Leveled up \(2\)/);
+    expect(screen.getByLabelText('Memory progress changes')).toHaveTextContent(/Scheduled for tomorrow \(1\)/);
+
+    // Return to List mode and verify real mastery stages + personal spelling accuracy %
+    await user.click(screen.getByRole('button', { name: 'List' }));
+    expect(screen.getByText('Mastered')).toBeInTheDocument();
+    expect(screen.getAllByText('Learning').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Learning · Weak')).toBeInTheDocument();
+    expect(screen.getAllByText('100% (1/1)').length).toBe(2);
+    expect(screen.getByText('0% (0/1)')).toBeInTheDocument();
+    expect((await repository.listWordProgress!()).find((item) => item.id === w1.id)?.memoryStage).toBe('mastered');
+    expect((await repository.listWordProgress!()).find((item) => item.id === w4.id)?.isWeak).toBe(true);
+  });
+
+  it('automatically pauses new words and skips preview when due review backlog reaches 10+ words from Course', async () => {
+    const user = userEvent.setup();
+    const repository = createRepository();
+    // Completing all Week 1 days introduces >= 10 Course words into the unified ledger as due Lv.1 Learning words
+    const completedDayIds = week1Course.weeks[0].days.map((day) => day.id);
+    renderWithSpeech(
+      <WordsPage course={basicEnglishCourse} repository={repository} completedDayIds={completedDayIds} />,
+    );
+
+    expect(screen.getByText(/New words paused while clearing due reviews/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start 10-word session' }));
+
+    // 0 new words in round -> skips preview and enters Dictation immediately!
+    expect(screen.queryByLabelText('New word preview')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Dictation practice')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveFocus();
   });
 });

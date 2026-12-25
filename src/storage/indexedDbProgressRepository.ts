@@ -281,6 +281,11 @@ export function createIndexedDbProgressRepository(dbName = 'basic-english-progre
       await db.put('wordProgress', progress);
     },
 
+    async listWordProgress() {
+      const db = await dbPromise;
+      return db.getAll('wordProgress');
+    },
+
     async listReviewWords() {
       const db = await dbPromise;
       const words = await db.getAll('wordProgress');

@@ -71,8 +71,8 @@ test('word practice completes, retries the same items, and keeps learning record
   await openWords(page);
   const before = await learningRecords(page);
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(practice.getByText('Word 1 of 10', { exact: true })).toBeVisible();
+  await expect(practice.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
   await expect(practice.locator('.dictation-picture')).toBeVisible();
   await expect(practice.locator('.phonetic-text')).toHaveCount(0);
   await practice.getByRole('textbox', { name: 'Your answer' }).fill('deliberately incorrect');
@@ -84,8 +84,10 @@ test('word practice completes, retries the same items, and keeps learning record
   await expect(practice.getByRole('heading', { name: 'Practice complete' })).toBeVisible();
   await expect(practice.getByText('1 answer shown', { exact: true })).toBeVisible();
   await expect(practice.getByText('9 skipped', { exact: true })).toBeVisible();
+  await expect(practice.getByRole('button', { name: 'Practice these 10 again' })).toBeFocused();
+  await expect(practice.getByRole('button', { name: 'Next 10 words' })).toBeVisible();
   expect(await learningRecords(page)).toEqual(before);
-  await practice.getByRole('button', { name: 'Practice these 10 again' }).click();
+  await page.keyboard.press('Enter');
   await expect(practice.getByText('Word 1 of 10', { exact: true })).toBeVisible();
   for (let index = 0; index < 10; index++) await practice.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(practice.getByText('Original practice: 0 of 10 correct on the first try.')).toBeVisible();
@@ -95,12 +97,10 @@ test('story practice resumes after a failed attempt and returns from context wit
   await page.goto('/basic_english/');
   await openStory(page);
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   await practice.getByRole('textbox', { name: 'Your answer' }).fill('My draft to keep');
   await practice.getByRole('button', { name: 'Check answer', exact: true }).click();
   await page.reload();
   await openStory(page);
-  await practice.getByRole('button', { name: 'Resume practice' }).click();
   await expect(practice.getByRole('textbox', { name: 'Your answer' })).toHaveValue('My draft to keep');
   await expect(practice.getByText(/You have one more try/)).toBeVisible();
   const story = catalog.find(entry => entry.wordId === 'give')!;
@@ -122,7 +122,6 @@ test('playback and storage failures preserve the draft and do not use an attempt
   await page.goto('/basic_english/');
   await openWords(page);
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   await page.route('**/audio/**', route => route.abort());
   await page.evaluate(() => {
     (window as unknown as { dictationSpeech: { fail: boolean } }).dictationSpeech.fail = true;
@@ -150,7 +149,8 @@ test('dictation layouts fit required widths, themes, and Chinese help', async ({
       await page.getByRole('switch', { name: 'Show Chinese help' }).setChecked(chinese);
       await openWords(page);
       const practice = page.getByRole('region', { name: 'Dictation practice' });
-      await practice.getByRole('button', { name: /^(Start|Start new practice)$/ }).click();
+      const restartWord = practice.getByRole('button', { name: 'Restart practice', exact: true });
+      if (await restartWord.count()) await restartWord.click();
       await practice.getByRole('textbox', { name: 'Your answer' }).fill('A long answer that should wrap comfortably on the narrow screen.');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`word-answer-${width}-${theme}-${chinese}.png`), fullPage: true });
@@ -167,7 +167,8 @@ test('dictation layouts fit required widths, themes, and Chinese help', async ({
       await page.getByRole('button', { name: 'Dictation', exact: true }).click();
       await page.screenshot({ path: testInfo.outputPath(`dictation-catalog-${width}-${theme}-${chinese}.png`), fullPage: true });
       await page.getByRole('button', { name: 'Practise dictation A book for my friend', exact: true }).click();
-      await practice.getByRole('button', { name: /^(Start|Start new practice)$/ }).click();
+      const restartStory = practice.getByRole('button', { name: 'Restart practice', exact: true });
+      if (await restartStory.count()) await restartStory.click();
       await practice.getByRole('textbox', { name: 'Your answer' }).fill('A long sentence in the story input. Another line of words for checking the layout.');
       await practice.getByRole('button', { name: 'Show answer', exact: true }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -184,16 +185,19 @@ test('catalog dictation continues to the next story without reading completion',
   await page.getByRole('button', { name: 'Dictation', exact: true }).click();
   await page.getByRole('button', { name: 'Practise dictation A book for my friend', exact: true }).click();
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   for (let index = 0; index < 4; index++) await practice.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(practice.getByRole('heading', { name: 'Practice complete' })).toBeVisible();
   const previous = await page.getByRole('combobox', { name: 'Choose a story' }).inputValue();
-  await practice.getByRole('button', { name: 'Next story', exact: true }).click();
-  await expect(practice.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  await expect(practice.getByRole('button', { name: 'Practice these 4 again', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(practice.getByRole('button', { name: 'Next story', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(practice.getByText('Page 1 of 4', { exact: true })).toBeVisible();
+  await expect(practice.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
   const next = await page.getByRole('combobox', { name: 'Choose a story' }).inputValue();
   expect(next).not.toBe(previous);
   expect(await page.evaluate(ids => ids.map(id => localStorage.getItem(`basic-english-story-${id}-progress`)), [previous, next])).toEqual([null, null]);
-  await practice.getByRole('button', { name: 'Back to stories', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Dictation', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -205,18 +209,59 @@ test('Week 1 dictation includes every full page and finishes only after page fou
   await page.getByRole('button', { name: 'Dictation', exact: true }).click();
   await page.getByRole('button', { name: `Practise dictation ${story.title}`, exact: true }).click();
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await expect(practice.getByText('4 pages in a new practice.')).toBeVisible();
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   for (const [index, source] of story.pages.entries()) {
     await expect(practice.getByText(`Page ${index + 1} of 4`, { exact: true })).toBeVisible();
     await practice.getByRole('textbox', { name: 'Your answer' }).fill(source.text);
     await practice.getByRole('textbox', { name: 'Your answer' }).press('Enter');
     await expect(practice.getByText('Correct. You heard it clearly.')).toBeVisible();
-    await practice.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.keyboard.press('Enter');
   }
   await expect(practice.getByRole('heading', { name: 'Practice complete' })).toBeVisible();
   await expect(practice.getByText('4 correct on the first try')).toBeVisible();
-  await expect(practice.getByRole('button', { name: 'Next story', exact: true })).toBeVisible();
+  await expect(practice.getByRole('button', { name: 'Next story', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: `Practise dictation ${story.title}`, exact: true })).toContainText('★ Mastered');
+});
+
+test('Smart 10 word memory session runs recognize-then-spell keyboard loop and updates List mastery', async ({ page }) => {
+  await page.goto('/basic_english/');
+  await page.getByRole('button', { name: 'Words', exact: true }).click();
+
+  const dashboard = page.getByLabel('Word training dashboard');
+  await expect(dashboard).toBeVisible();
+  await dashboard.getByRole('button', { name: 'Start 10-word session' }).click();
+
+  const preview = page.getByLabel('New word preview');
+  await expect(preview).toBeVisible();
+  const firstWord = (await preview.locator('h3 > span').first().textContent())?.trim() ?? '';
+  expect(firstWord.length).toBeGreaterThan(0);
+
+  // Advance through all 10 new-word preview cards using Enter alone, then enter Step 2 Dictation
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press('Enter');
+  }
+
+  const practice = page.getByRole('region', { name: 'Dictation practice' });
+  await expect(practice.getByText('Word 1 of 10', { exact: true })).toBeVisible();
+  await expect(practice.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
+
+  // Spell word 1 right on first try, then skip remaining 9 to verify level-up + tomorrow scheduling
+  await practice.getByRole('textbox', { name: 'Your answer' }).fill(firstWord);
+  await page.keyboard.press('Enter');
+  await expect(practice.getByText('Correct. You heard it clearly.')).toBeVisible();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 9; i++) {
+    await practice.getByRole('button', { name: 'Skip', exact: true }).click();
+  }
+
+  await expect(practice.getByLabel('Memory progress changes')).toContainText('Leveled up (1)');
+  await expect(practice.getByLabel('Memory progress changes')).toContainText('Scheduled for tomorrow (9)');
+
+  // Check List mode shows real mastery stage and 100% (1/1) accuracy on the first word
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  const firstCard = page.locator('.word-bank-item').first();
+  await expect(firstCard).toContainText('Learning');
+  await expect(firstCard).toContainText('100% (1/1)');
 });
 
 test('dictation supports focus, forced colors, and doubled text at 320px', async ({ page }, testInfo) => {
@@ -225,8 +270,6 @@ test('dictation supports focus, forced colors, and doubled text at 320px', async
   await page.goto('/basic_english/');
   await openWords(page);
   const practice = page.getByRole('region', { name: 'Dictation practice' });
-  await expect(practice.getByRole('heading', { name: 'Dictation', exact: true })).toBeFocused();
-  await practice.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(practice.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
   expect(await practice.locator('p').first().evaluate(element => getComputedStyle(element).fontFamily)).toContain('sans-serif');
   // Snapshot computed sizes first so nested elements double once, not cumulatively.

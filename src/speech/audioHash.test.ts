@@ -19,6 +19,9 @@ describe('audioHash and static audio manifest lookup', () => {
   it('prepares synthesis text by expanding pattern placeholders and stabilizing bare words', () => {
     expect(prepareTextForSynthesis('book')).toBe('book.');
     expect(prepareTextForSynthesis('get up')).toBe('get up.');
+    expect(prepareTextForSynthesis('he')).toBe('"he.');
+    expect(prepareTextForSynthesis('who')).toBe('"who.');
+    expect(prepareTextForSynthesis('hour')).toBe('hour.');
     expect(prepareTextForSynthesis('Where is the bus?')).toBe('Where is the bus?');
     expect(prepareTextForSynthesis('This is {personOrThing}.')).toBe('This is person or thing.');
     expect(prepareTextForSynthesis('{pronoun} is {description}.')).toBe('pronoun is description.');

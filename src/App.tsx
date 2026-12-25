@@ -196,6 +196,7 @@ export default function App() {
             <WordsPage
               course={basicEnglishCourse}
               repository={repository}
+              completedDayIds={completedDayIds}
               showChineseHelp={showChineseHelp}
               launchRequest={wordsLaunchRequest}
               onProgressChange={() => void refreshProgressSummary()}

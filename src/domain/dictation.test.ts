@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDictationRetry, createDictationSession, diffDictationWords, getDictationRevision, gradeDictationAnswer, nextDictationItem, normalizeDictationAnswer, revealDictationAnswer, selectDictationItems, skipDictationItem, submitDictationAnswer, summarizeDictation, updateDictationDraft } from './dictation';
+import { createDictationRetry, createDictationSession, diffDictationCharacters, diffDictationWords, getDictationLengthHint, getDictationRevision, getNextDictationBatch, gradeDictationAnswer, maskDictationClue, nextDictationItem, normalizeDictationAnswer, revealDictationAnswer, selectDictationItems, skipDictationItem, submitDictationAnswer, summarizeDictation, updateDictationDraft } from './dictation';
 
 const items = [{ id: 'book', text: 'book' }, { id: 'give', text: 'She gives me a book.' }, { id: 'to', text: 'to', acceptedAlternatives: ['too', 'two'] }];
 const create = () => createDictationSession({ source: 'flashcards', sourceId: 'course', items });
@@ -27,6 +27,26 @@ describe('dictation grading', () => {
     ]);
     expect(diffDictationWords('a big book', 'a book').filter((diff) => diff.kind !== 'equal')).toEqual([{ kind: 'extra', actual: 'big' }]);
     expect(diffDictationWords('She give', 'She gives')[1]).toEqual({ kind: 'changed', actual: 'give', expected: 'gives' });
+  });
+  it('computes character-level diffs, masked context clues, and length hints for word dictation', () => {
+    expect(diffDictationCharacters('freind', 'friend')).toEqual([
+      { kind: 'equal', actual: 'fr', expected: 'fr' },
+      { kind: 'changed', actual: 'ei', expected: 'ie' },
+      { kind: 'equal', actual: 'nd', expected: 'nd' },
+    ]);
+    expect(diffDictationCharacters('now', 'know')).toEqual([
+      { kind: 'missing', expected: 'k' },
+      { kind: 'equal', actual: 'now', expected: 'now' },
+    ]);
+    expect(diffDictationCharacters('books', 'book')).toEqual([
+      { kind: 'equal', actual: 'book', expected: 'book' },
+      { kind: 'extra', actual: 's' },
+    ]);
+    expect(maskDictationClue('He is kind.', 'he')).toBe('___ is kind.');
+    expect(maskDictationClue('The shop sells food.', 'sell')).toBe('The shop ___s food.');
+    expect(maskDictationClue('I take the bus.', 'transport', 'moving persons or things')).toBe('Meaning: moving persons or things');
+    expect(getDictationLengthHint('friend')).toBe('6 letters');
+    expect(getDictationLengthHint('get up')).toBe('2 words (3, 2 letters)');
   });
 });
 
@@ -67,6 +87,26 @@ describe('dictation sessions', () => {
     const secondRetry = createDictationRetry(skipDictationItem(skipDictationItem(retry)), items)!;
     expect(secondRetry.originalSessionId).toBe(session.sessionId);
     expect(secondRetry.originalSummary).toEqual(summarizeDictation(session));
+    expect(secondRetry.originalItemIds).toEqual(['book', 'give', 'to']);
+  });
+  it('advances the next batch from the end of the original batch even after retrying an earlier missed item', () => {
+    const deck = [
+      { id: 'w1', text: 'book' },
+      { id: 'w2', text: 'cup' },
+      { id: 'w3', text: 'bag' },
+      { id: 'w4', text: 'pen' },
+      { id: 'w5', text: 'desk' },
+    ];
+    let firstRound = createDictationSession({ source: 'flashcards', sourceId: 'course', items: deck.slice(0, 3) });
+    firstRound = nextDictationItem(revealDictationAnswer(firstRound)); // w1 missed
+    firstRound = nextDictationItem(submitDictationAnswer(updateDictationDraft(firstRound, 'cup'), deck[1])); // w2 ok
+    firstRound = nextDictationItem(submitDictationAnswer(updateDictationDraft(firstRound, 'bag'), deck[2])); // w3 ok
+    const retry = createDictationRetry(firstRound, deck)!;
+    expect(retry.itemIds).toEqual(['w1']);
+    const completedRetry = nextDictationItem(submitDictationAnswer(updateDictationDraft(retry, 'book'), deck[0]));
+    expect(getNextDictationBatch(completedRetry, deck, 3)).toEqual([deck[3], deck[4]]);
+    const finalRound = createDictationSession({ source: 'flashcards', sourceId: 'course', items: [deck[3], deck[4]] });
+    expect(getNextDictationBatch(finalRound, deck, 3)).toEqual([]);
   });
   it('does not retry incomplete or all-first-correct sessions', () => {
     expect(createDictationRetry(create(), items)).toBeNull();

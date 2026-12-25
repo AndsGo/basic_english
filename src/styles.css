@@ -106,6 +106,11 @@ body {
 .story-navigation { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 16px; }
 .story-navigation button { min-width: 125px; }
 .story-answers { display: grid; gap: 10px; }
+.story-answers .ui-button-label { display: inline-flex; align-items: center; gap: 10px; }
+.story-option-key { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted); color: var(--color-text-muted); font-family: inherit; font-size: 0.8125rem; font-weight: 600; line-height: 1; flex-shrink: 0; }
+@media (pointer: coarse) {
+  .story-option-key { display: none; }
+}
 .story-check { grid-template-columns: minmax(0, 1fr); }
 .story-context { margin: 12px 0; }
 .story-context summary { cursor: pointer; }
@@ -1633,7 +1638,7 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
   .page-content > .panel > h2, .words-page > .section-header > h2, .today-header > h2, .catalog-heading h2, .me-header h2 { font-size: 30px; line-height: 1.27; }
   .learning-groups { gap: 8px; }
   .learning-groups li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; }
-  .words-view-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .words-view-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .words-view-modes .ui-button { padding: 8px 4px; font-size: 14px; }
   .story-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .story-filters label:first-child { grid-column: 1 / -1; }
@@ -1666,6 +1671,19 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 .ui-icon-button.speech-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; border-radius: 999px; }
 
 .dictation-practice { width: 100%; max-width: 720px; margin: 16px auto; padding: 24px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface); overflow-wrap: anywhere; }
+.dictation-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dictation-shortcut-hint { margin: 4px 0 0; font-size: 0.875rem; color: var(--color-text-muted); }
+@media (pointer: coarse) {
+  .dictation-shortcut-hint { display: none; }
+}
+.dictation-clue { margin: 12px 0 4px; padding: 10px 14px; border-radius: 10px; background: var(--color-surface-muted); border: 1px solid var(--color-border); }
+.dictation-hint { font-size: 0.9375rem; }
+.char-diff-word { font-family: inherit; letter-spacing: 0.03em; font-weight: 600; }
+.char-diff-del { color: var(--color-danger); text-decoration: line-through; padding-inline: 1px; }
+.char-diff-ins { color: var(--color-accent-text); background: var(--color-accent-softer); text-decoration: underline; border-radius: 4px; padding-inline: 3px; }
+.flashcard-mode-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.flashcard-mode-bar > .segmented-control { flex-wrap: wrap; }
+.dictation-scope-picker { min-width: min(100%, 240px); margin: 0; }
 .dictation-practice h3 { font-family: Georgia, serif; font-size: 32px; font-weight: 400; margin: 16px 0; }
 .dictation-practice p { line-height: 1.65; }
 .dictation-practice .ui-field { margin-block: 20px 8px; }
@@ -1696,7 +1714,7 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
   .dictation-practice h3 { font-size: 28px; }
   .dictation-actions { gap: 8px; }
   .dictation-actions > button { max-width: 100%; }
-  .flashcard { height: clamp(290px, calc(100dvh - 515px), 360px); }
+  .flashcard { height: clamp(256px, calc(100dvh - 565px), 340px); }
   .flashcard-gesture-hint { font-size: 0.8125rem; }
 }
 
@@ -1922,7 +1940,7 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 
 .words-list-controls {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr)) auto;
   gap: 12px;
   align-items: end;
 }
@@ -2128,5 +2146,337 @@ input:not([type='radio']):not([type='checkbox']), select, textarea { border-radi
 
   .study-card-dialog {
     padding: 16px;
+  }
+}
+
+/* Words & Stories Spaced Memory Training System */
+.words-practice-dashboard {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.words-practice-hero {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.words-practice-hero h3 {
+  margin: 4px 0 8px;
+  font: 400 30px/1.25 Georgia, 'Iowan Old Style', serif;
+}
+
+.words-practice-hero p {
+  margin: 0;
+}
+
+.words-practice-hero p + p {
+  margin-top: 8px;
+}
+
+.words-practice-hero .eyebrow,
+.smart-preview-body .eyebrow,
+.words-story-companion .eyebrow,
+.story-up-next .eyebrow {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-accent-text);
+}
+
+.words-practice-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.words-memory-overview {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface-muted);
+}
+
+.words-memory-bar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.words-memory-progress-track {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.words-memory-progress-fill {
+  display: block;
+  height: 100%;
+  transition: width 160ms ease;
+}
+
+.words-memory-progress-fill--mastered {
+  background: var(--color-primary);
+}
+
+.words-memory-progress-fill--familiar {
+  background: var(--color-selected-border);
+}
+
+.words-memory-progress-fill--learning {
+  background: var(--color-accent-softer);
+}
+
+.words-memory-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.words-memory-stat {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.words-memory-stat dt {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.words-memory-stat dd {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.words-story-companion,
+.story-up-next {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.story-up-next {
+  margin-bottom: 20px;
+}
+
+.words-story-companion > img,
+.story-up-next > img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  border-radius: 12px;
+  background: var(--color-surface-muted);
+}
+
+.words-story-companion-body,
+.story-up-next-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.words-story-companion-body h4,
+.story-up-next-body h3 {
+  margin: 0;
+  font: 400 22px/1.3 Georgia, 'Iowan Old Style', serif;
+}
+
+.words-story-companion-body p,
+.story-up-next-body p {
+  margin: 0;
+}
+
+.smart-word-preview {
+  width: 100%;
+  max-width: 760px;
+  margin: 16px auto;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.smart-preview-card {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.smart-preview-media {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+
+.smart-preview-media .flashcard-image {
+  width: min(100%, 240px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+.smart-preview-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.smart-preview-body h3 {
+  margin: 0;
+  font-size: 1.875rem;
+  line-height: 1.25;
+}
+
+.smart-preview-body p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.smart-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.dictation-memory-summary {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  display: grid;
+  gap: 6px;
+}
+
+.dictation-memory-summary p {
+  margin: 0;
+}
+
+.word-bank-item-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.word-memory-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.word-stage-pill--mastered,
+.word-stage-pill--stable {
+  background: var(--color-accent-softer);
+  color: var(--color-accent-text);
+}
+
+.word-stage-pill--familiar,
+.word-stage-pill--learning {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+.word-stage-pill--weak {
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+}
+
+.word-accuracy-meta {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+@media (max-width: 899px) {
+  .words-memory-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .words-practice-hero,
+  .words-memory-overview,
+  .smart-word-preview {
+    padding: 16px;
+  }
+
+  .words-practice-hero h3 {
+    font-size: 26px;
+  }
+
+  .smart-preview-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .smart-preview-media .flashcard-image {
+    width: min(100%, 200px);
+  }
+
+  .words-story-companion,
+  .story-up-next {
+    grid-template-columns: 64px minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .words-story-companion > img,
+  .story-up-next > img {
+    width: 64px;
+    height: 64px;
+  }
+
+  .words-story-companion > .ui-button,
+  .story-up-next > .ui-button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .words-practice-cta-row > .ui-button,
+  .smart-preview-actions > .ui-button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 359px) {
+  .words-memory-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .words-story-companion,
+  .story-up-next {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

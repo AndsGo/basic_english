@@ -134,6 +134,8 @@ describe('App shell', () => {
 
     await user.click(screen.getByRole('button', { name: 'Words' }));
     expect(await screen.findByRole('heading', { name: 'Course Words' }, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Practice' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'List' }));
     expect(screen.getByText('name')).toBeInTheDocument();
     expect(screen.getByText('the word for a person or thing')).toBeInTheDocument();
     expect(screen.queryByText(/名字/)).not.toBeInTheDocument();
@@ -216,12 +218,14 @@ describe('App shell', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Words' }));
+    await user.click(await screen.findByRole('button', { name: 'List' }, { timeout: 15000 }));
     expect(await screen.findByText('the word for a person or thing', {}, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.queryByText(/名字/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Me' }));
     await user.click(screen.getByRole('switch', { name: 'Show Chinese help' }));
     await user.click(screen.getByRole('button', { name: 'Words' }));
+    await user.click(await screen.findByRole('button', { name: 'List' }, { timeout: 15000 }));
 
     expect(await screen.findByText('the word for a person or thing', {}, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.getByText(/名字/)).toBeInTheDocument();

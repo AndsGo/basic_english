@@ -28,6 +28,8 @@ function parseArgs(argv) {
     weeks: null,
     limit: null,
     force: false,
+    wordsOnly: false,
+    match: null,
     cacheDir: process.env.KOKORO_CACHE_DIR || path.join(os.tmpdir(), 'basic-english-kokoro-v1'),
     kokoroBundleRoot: process.env.KOKORO_BENCH_ROOT || '',
   };
@@ -53,6 +55,10 @@ function parseArgs(argv) {
       opts.limit = Math.max(1, Number(arg.slice('--limit='.length)));
     } else if (arg === '--force') {
       opts.force = true;
+    } else if (arg === '--words-only') {
+      opts.wordsOnly = true;
+    } else if (arg.startsWith('--match=')) {
+      opts.match = new RegExp(arg.slice('--match='.length), 'i');
     } else if (arg.startsWith('--cache-dir=')) {
       opts.cacheDir = arg.slice('--cache-dir='.length);
     }
@@ -65,24 +71,25 @@ function parseArgs(argv) {
  * Eliminates leading synthesis lag while preserving crisp final plosive releases (e.g. /k/ in "book").
  */
 function postProcessPcm(rawSamples, sampleRate) {
-  const threshold = 0.011; // ~ -39 dBFS
+  const silenceThreshold = 0.01; // ~ -40 dBFS trims low-level synthesis breath/murmur cleanly
+  const activeRmsThreshold = 0.011; // ~ -39 dBFS for measuring active speech loudness
   let first = 0;
-  while (first < rawSamples.length && Math.abs(rawSamples[first]) < threshold) first++;
+  while (first < rawSamples.length && Math.abs(rawSamples[first]) < silenceThreshold) first++;
   let last = rawSamples.length - 1;
-  while (last > first && Math.abs(rawSamples[last]) < threshold) last--;
+  while (last > first && Math.abs(rawSamples[last]) < silenceThreshold) last--;
 
   if (first >= last) {
     return rawSamples;
   }
 
-  const leadPad = Math.round(sampleRate * 0.025); // 25ms natural onset
+  const leadPad = Math.round(sampleRate * 0.028); // 28ms natural onset
   const trailPad = Math.round(sampleRate * 0.085); // 85ms consonant release tail
   const start = Math.max(0, first - leadPad);
   const end = Math.min(rawSamples.length, last + trailPad + 1);
   const out = new Float32Array(end - start);
   out.set(rawSamples.subarray(start, end));
 
-  // Measure RMS over active speech windows (25ms frames > threshold)
+  // Measure RMS over active speech windows (25ms frames > activeRmsThreshold)
   const frameLen = Math.max(1, Math.round(sampleRate * 0.025));
   let activeEnergy = 0;
   let activeCount = 0;
@@ -90,7 +97,7 @@ function postProcessPcm(rawSamples, sampleRate) {
     let sum = 0;
     for (let j = 0; j < frameLen; j++) sum += out[i + j] * out[i + j];
     const frameRms = Math.sqrt(sum / frameLen);
-    if (frameRms > threshold) {
+    if (frameRms > activeRmsThreshold) {
       activeEnergy += sum;
       activeCount += frameLen;
     }
@@ -98,7 +105,7 @@ function postProcessPcm(rawSamples, sampleRate) {
 
   const activeRms = activeCount > 0 ? Math.sqrt(activeEnergy / activeCount) : 0.1;
   const targetRms = 0.125; // ~ -18 dBFS
-  const gain = Math.min(4.0, Math.max(0.35, targetRms / Math.max(activeRms, 1e-4)));
+  const gain = Math.min(2.4, Math.max(0.35, targetRms / Math.max(activeRms, 1e-4)));
 
   let peak = 0;
   for (let i = 0; i < out.length; i++) {
@@ -107,8 +114,8 @@ function postProcessPcm(rawSamples, sampleRate) {
   }
   const safeGain = peak > 0.91 ? gain * (0.91 / peak) : gain;
 
-  const fadeInLen = Math.min(Math.round(sampleRate * 0.008), Math.floor(out.length / 4));
-  const fadeOutLen = Math.min(Math.round(sampleRate * 0.02), Math.floor(out.length / 4));
+  const fadeInLen = Math.min(Math.round(sampleRate * 0.018), Math.floor(out.length / 4));
+  const fadeOutLen = Math.min(Math.round(sampleRate * 0.025), Math.floor(out.length / 4));
 
   for (let i = 0; i < out.length; i++) {
     let env = 1.0;
@@ -145,7 +152,7 @@ function encodeM4aWithFfmpeg(float32Samples, sampleRate, outPath) {
         '-c:a',
         'aac',
         '-b:a',
-        '28k',
+        '48k',
         '-movflags',
         '+faststart',
         tmpPath,
@@ -300,6 +307,12 @@ async function startWorkerHostServer(kokoroBundleRoot, cacheDir) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   let corpus = collectSpeakableCorpus();
+  if (opts.wordsOnly) {
+    corpus = corpus.filter((item) => item.categories.includes('word') || item.categories.includes('story-support'));
+  }
+  if (opts.match) {
+    corpus = corpus.filter((item) => opts.match.test(item.text));
+  }
   if (opts.weeks) {
     corpus = corpus.filter((item) => opts.weeks.has(item.minWeek));
   }
@@ -396,8 +409,8 @@ async function main() {
             const cfg = hasGpu ? { dtype: 'fp32', device: 'webgpu' } : { dtype: 'q8', device: 'wasm' };
             const tts = await mod.KokoroTTS.from_pretrained(modelId, cfg);
             await tts.generate('ready.', { voice: 'af_heart', speed: 1.0 });
-            window.__ttsSynthesize = async (text, voice) => {
-              const raw = await tts.generate(text, { voice, speed: 1.0 });
+            window.__ttsSynthesize = async (text, voice, speed = 1.0) => {
+              const raw = await tts.generate(text, { voice, speed });
               const bytes = new Uint8Array(
                 raw.audio.buffer,
                 raw.audio.byteOffset,
@@ -447,9 +460,10 @@ async function main() {
         while (cursor < total) {
           const index = cursor++;
           const job = pending[index];
+          const speed = job.accent === 'us' && job.synthesisText === 'cup.' ? 1.25 : 1.0;
           const { pcmBase64, sampleRate } = await page.evaluate(
-            ({ text, voice }) => window.__ttsSynthesize(text, voice),
-            { text: job.synthesisText, voice: job.voice },
+            ({ text, voice, spd }) => window.__ttsSynthesize(text, voice, spd),
+            { text: job.synthesisText, voice: job.voice, spd: speed },
           );
           const buf = Buffer.from(pcmBase64, 'base64');
           const rawFloat32 = new Float32Array(

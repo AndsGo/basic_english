@@ -49,6 +49,8 @@ describe('dictation storage', () => {
     JSON.stringify({ ...create(), currentIndex: 8 }),
     JSON.stringify({ ...create(), items: { book: { draft: '', submittedAnswers: ['a', 'b', 'c'], outcome: 'shown' } } }),
     JSON.stringify({ ...create(), items: { book: { draft: '', submittedAnswers: [], outcome: 'first-correct' } } }),
+    JSON.stringify({ ...create(), originalItemIds: [] }),
+    JSON.stringify({ ...create(), originalItemIds: ['book', 'book'] }),
   ])('rejects malformed data %s', (stored) => {
     localStorage.setItem(storageKey, stored);
     expect(loadDictationProgress('flashcards', 'course', items)).toEqual({ status: 'incompatible' });

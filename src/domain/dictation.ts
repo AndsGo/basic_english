@@ -5,6 +5,9 @@ export interface DictationItem {
   id: string;
   text: string;
   acceptedAlternatives?: string[];
+  exampleAudioText?: string;
+  contextClue?: string;
+  requiresContext?: boolean;
 }
 
 export interface DictationItemState {
@@ -35,6 +38,7 @@ export interface DictationSession {
   completedAt?: string;
   originalSessionId?: string;
   originalSummary?: DictationSummary;
+  originalItemIds?: string[];
 }
 
 // Sentence punctuation separates tokens; only internal apostrophes/hyphens remain lexical.
@@ -139,7 +143,23 @@ export function createDictationRetry(session: DictationSession, items: Dictation
     ...createDictationSession({ source: session.source, sourceId: session.sourceId, items: retryItems as DictationItem[] }),
     originalSessionId: session.originalSessionId ?? session.sessionId,
     originalSummary: session.originalSummary ?? summarizeDictation(session),
+    originalItemIds: session.originalItemIds ?? session.itemIds,
   };
+}
+
+export function getNextDictationBatch<T extends DictationItem>(
+  session: DictationSession,
+  items: T[],
+  limit = 10,
+): T[] {
+  const batchIds = session.originalItemIds ?? session.itemIds;
+  let lastIndex = -1;
+  for (const id of batchIds) {
+    const index = items.findIndex((item) => item.id === id);
+    if (index > lastIndex) lastIndex = index;
+  }
+  if (lastIndex < 0) return [];
+  return selectDictationItems(items, lastIndex + 1, limit);
 }
 
 export interface DictationWordDifference {
@@ -172,4 +192,90 @@ export function diffDictationWords(answer: string, target: string): DictationWor
     }
   }
   return result.reverse();
+}
+
+export interface DictationCharacterDifference {
+  kind: 'equal' | 'changed' | 'missing' | 'extra';
+  expected?: string;
+  actual?: string;
+}
+
+export function diffDictationCharacters(answer: string, target: string): DictationCharacterDifference[] {
+  const actual = [...normalizeDictationAnswer(answer)];
+  const expected = [...normalizeDictationAnswer(target)];
+  const cost = Array.from({ length: actual.length + 1 }, () => Array<number>(expected.length + 1).fill(0));
+  for (let i = 0; i <= actual.length; i++) cost[i][0] = i;
+  for (let j = 0; j <= expected.length; j++) cost[0][j] = j;
+  for (let i = 1; i <= actual.length; i++) {
+    for (let j = 1; j <= expected.length; j++) {
+      cost[i][j] = Math.min(
+        cost[i - 1][j] + 1,
+        cost[i][j - 1] + 1,
+        cost[i - 1][j - 1] + Number(actual[i - 1] !== expected[j - 1]),
+      );
+    }
+  }
+  const raw: DictationCharacterDifference[] = [];
+  let i = actual.length;
+  let j = expected.length;
+  while (i || j) {
+    if (i && j && cost[i][j] === cost[i - 1][j - 1] + Number(actual[i - 1] !== expected[j - 1])) {
+      raw.push({
+        kind: actual[i - 1] === expected[j - 1] ? 'equal' : 'changed',
+        actual: actual[--i],
+        expected: expected[--j],
+      });
+    } else if (j && cost[i][j] === cost[i][j - 1] + 1) {
+      raw.push({ kind: 'missing', expected: expected[--j] });
+    } else {
+      raw.push({ kind: 'extra', actual: actual[--i] });
+    }
+  }
+  raw.reverse();
+
+  const merged: DictationCharacterDifference[] = [];
+  for (const part of raw) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.kind === part.kind) {
+      if (prev.actual !== undefined || part.actual !== undefined) {
+        prev.actual = `${prev.actual ?? ''}${part.actual ?? ''}`;
+      }
+      if (prev.expected !== undefined || part.expected !== undefined) {
+        prev.expected = `${prev.expected ?? ''}${part.expected ?? ''}`;
+      }
+    } else if (prev && prev.kind !== 'equal' && part.kind !== 'equal') {
+      prev.kind = 'changed';
+      prev.actual = `${prev.actual ?? ''}${part.actual ?? ''}`;
+      prev.expected = `${prev.expected ?? ''}${part.expected ?? ''}`;
+    } else {
+      merged.push({ ...part });
+    }
+  }
+  return merged;
+}
+
+export function maskDictationClue(sentence: string, targetWord: string, fallbackDefinition?: string): string {
+  const trimmedWord = targetWord.trim();
+  if (!trimmedWord) return '';
+  const escaped = trimmedWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exact = new RegExp(`(^|[^\\p{L}\\p{N}])(${escaped})(?=[^\\p{L}\\p{N}]|$)`, 'giu');
+  if (exact.test(sentence)) {
+    return sentence.replace(exact, '$1___');
+  }
+  const inflected = new RegExp(`(^|[^\\p{L}\\p{N}])(${escaped})(s|es|ed|ing)(?=[^\\p{L}\\p{N}]|$)`, 'giu');
+  if (inflected.test(sentence)) {
+    return sentence.replace(inflected, '$1___$3');
+  }
+  return fallbackDefinition ? `Meaning: ${fallbackDefinition}` : '';
+}
+
+export function getDictationLengthHint(targetText: string): string {
+  const tokens = normalizeDictationAnswer(targetText).split(' ').filter(Boolean);
+  if (tokens.length === 0) return '';
+  if (tokens.length === 1) {
+    const count = [...tokens[0]].length;
+    return `${count} ${count === 1 ? 'letter' : 'letters'}`;
+  }
+  const lengths = tokens.map((token) => [...token].length).join(', ');
+  return `${tokens.length} words (${lengths} letters)`;
 }

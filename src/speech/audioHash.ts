@@ -56,6 +56,10 @@ export function prepareTextForSynthesis(text: string): string {
   if (!expanded) return '';
 
   if (!/[.!?;:]$/.test(expanded) && expanded.split(' ').length <= 2) {
+    // Leading open quote shields initial /h/ from StyleTTS2 frame-0 plosive transient without closing-quote tail noise.
+    if (/^(?:h(?!our\b|onor\b|onest\b)|wh(?:o|ole)\b)/i.test(expanded)) {
+      return `"${expanded}.`;
+    }
     return `${expanded}.`;
   }
 

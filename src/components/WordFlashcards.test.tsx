@@ -53,39 +53,38 @@ function renderWithSpeech(ui: ReactNode) {
 }
 
 describe('WordFlashcards', () => {
-  it('conceals dictation teaching content and changes review only on explicit action, preserving the study face', async () => {
+  it('conceals dictation teaching content and changes review only on explicit action (including 1/2 shortcuts), preserving the study face', async () => {
     const user = userEvent.setup();
     const onReview = vi.fn().mockResolvedValue(undefined);
-    const onKnow = vi.fn();
+    const onKnow = vi.fn().mockResolvedValue(undefined);
     renderWithSpeech(<WordFlashcards words={words} imageByWordId={{ room: '/room.png' }} showChineseHelp onKnow={onKnow} onReview={onReview} />);
     await user.click(screen.getByRole('button', { name: 'Flip' }));
-    await user.click(screen.getByRole('button', { name: 'Dictation' }));
-    await user.click(screen.getByRole('button', { name: 'Start' }));
+    await user.keyboard('d');
     expect(screen.getByRole('img')).toHaveAttribute('src', '/room.png');
     expect(screen.queryByText('/ruːm/')).not.toBeInTheDocument();
     expect(screen.queryByText('房间')).not.toBeInTheDocument();
     expect(screen.queryByText('My room is small.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Read word room' })).not.toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Your answer' }), 'room');
-    await user.click(screen.getByRole('button', { name: 'Check answer' }));
+    await user.keyboard('room{Enter}');
     expect(screen.getByText('/ruːm/')).toBeInTheDocument();
     expect(screen.getByText('房间')).toBeInTheDocument();
     expect(onKnow).not.toHaveBeenCalled();
     expect(onReview).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Add to review' }));
+    await user.keyboard('1');
     expect(onReview).toHaveBeenCalledWith(words[1]);
-    await user.click(screen.getByRole('button', { name: 'Back to Flashcards' }));
+    await user.keyboard('2');
+    expect(onKnow).toHaveBeenCalledWith(words[1]);
+    await user.keyboard('{Escape}');
     expect(screen.getByText('a part of a house')).toBeInTheDocument();
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
   });
 
-  it('starts at the current image-ordered position without wrapping to earlier words', async () => {
+  it('starts immediately at the current image-ordered position without wrapping to earlier words', async () => {
     const user = userEvent.setup();
     renderWithSpeech(<WordFlashcards words={words} imageByWordId={{ room: '/room.png' }} onKnow={vi.fn()} onReview={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Dictation' }));
-    expect(screen.getByText('1 words in a new practice.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(screen.getByText('Word 1 of 1')).toBeInTheDocument();
     expect(speechService.speak).toHaveBeenLastCalledWith('name', 'normal', 'en-US');
     await user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(screen.getByText('1 skipped')).toBeInTheDocument();
@@ -363,5 +362,49 @@ describe('WordFlashcards', () => {
     fireEvent.touchStart(screen.getByRole('article'), { touches: [{ clientX: 90, clientY: 180 }] });
     fireEvent.touchEnd(screen.getByRole('article'), { changedTouches: [{ clientX: 210, clientY: 184 }] });
     expect(screen.getByRole('heading', { name: 'room' })).toBeInTheDocument();
+  });
+
+  it('unlocks homophone words with masked clues, switches practice scope by progress/week, and adds missed words to review on summary', async () => {
+    const user = userEvent.setup();
+    const onReview = vi.fn().mockResolvedValue(undefined);
+    const homophoneAndWeekWords: Word[] = [
+      ...words,
+      {
+        id: 'know',
+        text: 'know',
+        category: 'operation',
+        definition: 'have knowledge of',
+        phonetic: '/nəʊ/',
+        chinese: '知道',
+        example: 'I know your name.',
+        weekIntroduced: 1,
+        tags: ['mind'],
+      },
+    ];
+    renderWithSpeech(
+      <WordFlashcards
+        words={homophoneAndWeekWords}
+        currentWeek={1}
+        onKnow={vi.fn()}
+        onReview={onReview}
+      />,
+    );
+
+    await user.keyboard('d');
+    const scopeSelect = screen.getByRole('combobox', { name: 'Practice scope' });
+    // Switch to Current progress (Week 1): includes 'name' and unlocked homophone 'know', excludes Week 2 'room'
+    await user.selectOptions(scopeSelect, 'progress');
+    expect(screen.getByText('Word 1 of 2')).toBeInTheDocument();
+    expect(speechService.speak).toHaveBeenLastCalledWith('name', 'normal', 'en-US');
+    await user.keyboard('name{Enter}');
+    await user.keyboard('{Enter}');
+
+    // Word 2 of 2 is 'know' with masked sentence clue shown by default
+    expect(screen.getByText('I ___ your name.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+
+    // Batch-add missed word ('know') to review from summary screen
+    await user.click(screen.getByRole('button', { name: 'Add 1 missed word to review' }));
+    expect(onReview).toHaveBeenCalledWith(homophoneAndWeekWords[2]);
   });
 });

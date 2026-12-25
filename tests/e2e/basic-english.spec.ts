@@ -626,6 +626,8 @@ test.describe('Basic English MVP e2e', () => {
 
     await page.getByRole('button', { name: 'Words' }).click();
     await expect(page.getByRole('heading', { name: 'Course Words' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByText('the word for a person or thing')).toBeVisible();
     await expect(page.getByText('/ne\u026am/')).toBeVisible();
     await expect(page.getByText(/Chinese:/)).toHaveCount(0);
@@ -649,6 +651,7 @@ test.describe('Basic English MVP e2e', () => {
     await page.getByLabel('Enable reading aloud').uncheck();
     await page.getByLabel('Show Chinese help').check();
     await page.getByRole('button', { name: 'Words' }).click();
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Read word name' })).toBeDisabled();
     await expect(page.getByText('/ne\u026am/')).toBeVisible();
     await expect(page.getByText(/Chinese:/).first()).toBeVisible();

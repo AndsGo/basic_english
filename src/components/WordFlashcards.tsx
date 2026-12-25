@@ -1,4 +1,5 @@
 import { Button } from './ui/Button';
+import { Select } from './ui/TextFields';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Word } from '../domain/types';
 import { PhoneticText } from './PhoneticText';
@@ -10,8 +11,9 @@ import { truthPresentations } from '../content/truthPresentations';
 import { FrequencyVisual } from './FrequencyVisual';
 import { OrderVisual } from './OrderVisual';
 import { TruthVisual } from './TruthVisual';
-import { DictationPractice } from './DictationPractice';
+import { DictationPractice, type DictationItemOutcomeEvent } from './DictationPractice';
 import { wordDictationRules } from '../content/dictation';
+import { maskDictationClue } from '../domain/dictation';
 import {
   isArrowCapturableTarget,
   isImeComposing,
@@ -22,23 +24,38 @@ import {
 
 type FlashcardFeedback = 'review' | 'known' | 'error' | null;
 
+const DICTATION_SCOPE_STORAGE_KEY = 'basic-english-word-dictation-scope';
+
+function readStoredDictationScope(): string {
+  try {
+    return window.localStorage.getItem(DICTATION_SCOPE_STORAGE_KEY) ?? 'all';
+  } catch {
+    return 'all';
+  }
+}
+
 export function WordFlashcards({
   words,
   imageByWordId = {},
   showChineseHelp = false,
+  currentWeek,
   onKnow,
   onReview,
+  onDictationItemOutcome,
   onEnableSpeech,
 }: {
   words: Word[];
   imageByWordId?: Partial<Record<string, string>>;
   showChineseHelp?: boolean;
+  currentWeek?: number;
   onKnow: (word: Word) => void | Promise<void>;
   onReview: (word: Word) => void | Promise<void>;
+  onDictationItemOutcome?: (event: DictationItemOutcomeEvent) => void;
   onEnableSpeech?: () => void;
 }) {
   const { speak, stop, prefetch } = useSpeech();
   const [dictation, setDictation] = useState(false);
+  const [dictationScope, setDictationScope] = useState(readStoredDictationScope);
   const dictationButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => stop(), [stop]);
   const queue = useMemo(
@@ -70,9 +87,100 @@ export function WordFlashcards({
       prefetch(currentWord.example);
     }
   }, [currentWord, dictation, isBackVisible, nextWordForPrefetch, prefetch]);
-  const dictationItems = queue.filter(word => !wordDictationRules[word.id]?.exclusionReason)
-    .map(word => ({ id: word.id, text: word.text, acceptedAlternatives: wordDictationRules[word.id]?.acceptedAlternatives }));
+  const availableWeeks = useMemo(
+    () =>
+      Array.from(new Set(words.map((word) => word.weekIntroduced)))
+        .filter((weekNum) => Number.isFinite(weekNum) && weekNum > 0)
+        .sort((a, b) => a - b),
+    [words],
+  );
+  const countByWeek = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const word of words) {
+      counts.set(word.weekIntroduced, (counts.get(word.weekIntroduced) ?? 0) + 1);
+    }
+    return counts;
+  }, [words]);
+
+  const effectiveScope = useMemo(() => {
+    if (dictationScope === 'progress') {
+      return currentWeek !== undefined ? 'progress' : 'all';
+    }
+    if (dictationScope.startsWith('week-')) {
+      const weekNum = Number(dictationScope.slice('week-'.length));
+      return availableWeeks.includes(weekNum) ? dictationScope : 'all';
+    }
+    return 'all';
+  }, [availableWeeks, currentWeek, dictationScope]);
+
+  const scopedWords = useMemo(() => {
+    if (effectiveScope === 'progress' && currentWeek !== undefined) {
+      return words.filter((word) => word.weekIntroduced <= currentWeek);
+    }
+    if (effectiveScope.startsWith('week-')) {
+      const weekNum = Number(effectiveScope.slice('week-'.length));
+      return words.filter((word) => word.weekIntroduced === weekNum);
+    }
+    return queue;
+  }, [currentWeek, effectiveScope, queue, words]);
+
+  const dictationSourceId = useMemo(() => {
+    if (effectiveScope === 'progress' && currentWeek !== undefined) {
+      return `progress-week-${currentWeek}`;
+    }
+    if (effectiveScope.startsWith('week-')) {
+      return effectiveScope;
+    }
+    return 'course-words';
+  }, [currentWeek, effectiveScope]);
+
+  const dictationItems = useMemo(
+    () =>
+      scopedWords.map((word) => {
+        const rule = wordDictationRules[word.id];
+        return {
+          id: word.id,
+          text: word.text,
+          acceptedAlternatives: rule?.acceptedAlternatives,
+          exampleAudioText: word.example || undefined,
+          contextClue: maskDictationClue(word.example, word.text, word.definition),
+          requiresContext: Boolean(rule?.requiresContext),
+        };
+      }),
+    [scopedWords],
+  );
   const startIds = new Set(queue.slice(safeCurrentIndex).map(word => word.id));
+  const dictationStartItems = effectiveScope === 'all'
+    ? dictationItems.filter(item => startIds.has(item.id)).slice(0, 10)
+    : dictationItems.slice(0, 10);
+
+  const syncBatchPosition = useCallback((firstWordId: string) => {
+    if (effectiveScope !== 'all') return;
+    const nextIndex = queue.findIndex((entry) => entry.id === firstWordId);
+    if (nextIndex >= 0 && nextIndex !== safeCurrentIndex) {
+      setCurrentIndex(nextIndex);
+      setIsBackVisible(false);
+      setFeedback(null);
+    }
+  }, [effectiveScope, queue, safeCurrentIndex]);
+
+  const handleScopeChange = (nextScope: string) => {
+    stop();
+    setDictationScope(nextScope);
+    try {
+      window.localStorage.setItem(DICTATION_SCOPE_STORAGE_KEY, nextScope);
+    } catch {
+      // Keep in-memory scope when localStorage is unavailable.
+    }
+  };
+
+  const handleReviewMissed = useCallback(async (missedItemIds: string[]) => {
+    const wordById = new Map(words.map((word) => [word.id, word]));
+    for (const id of missedItemIds) {
+      const target = wordById.get(id);
+      if (target) await onReview(target);
+    }
+  }, [onReview, words]);
 
   const moveTo = useCallback((nextIndex: number) => {
     const nextWord = queue[nextIndex];
@@ -156,12 +264,19 @@ export function WordFlashcards({
       if (event.key === '2' && !event.repeat && !isSaving) {
         event.preventDefault();
         void save('known');
+        return;
+      }
+
+      if ((event.key === 'd' || event.key === 'D') && !event.repeat && !isSaving) {
+        event.preventDefault();
+        stop();
+        setDictation(true);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentWord, dictation, isSaving, moveTo, queue.length, safeCurrentIndex, save, speak]);
+  }, [currentWord, dictation, isSaving, moveTo, queue.length, safeCurrentIndex, save, speak, stop]);
 
   const swipeHandlers = useHorizontalSwipe({
     disabled: dictation || isSaving,
@@ -198,16 +313,40 @@ export function WordFlashcards({
 
   return (
     <section className="word-flashcards" aria-label="Word flashcards">
-      <div className="segmented-control" aria-label="Flashcard practice mode">
-        <Button variant="secondary" aria-pressed={!dictation} onClick={() => { stop(); setDictation(false); }}>Study</Button>
-        <Button ref={dictationButton} variant="secondary" aria-pressed={dictation} onClick={() => { stop(); setDictation(true); }}>Dictation</Button>
+      <div className="flashcard-mode-bar">
+        <div className="segmented-control" aria-label="Flashcard practice mode">
+          <Button variant="secondary" aria-pressed={!dictation} onClick={() => { stop(); setDictation(false); }}>Study</Button>
+          <Button ref={dictationButton} variant="secondary" aria-pressed={dictation} onClick={() => { stop(); setDictation(true); }}>Dictation</Button>
+        </div>
+        {dictation && (currentWeek !== undefined || availableWeeks.length > 1) && (
+          <Select
+            label="Practice scope"
+            fieldClassName="dictation-scope-picker"
+            value={effectiveScope}
+            onChange={(event) => handleScopeChange(event.target.value)}
+          >
+            <option value="all">All course words ({queue.length})</option>
+            {currentWeek !== undefined && (
+              <option value="progress">
+                Current progress: Weeks 1–{currentWeek} ({words.filter((word) => word.weekIntroduced <= currentWeek).length})
+              </option>
+            )}
+            {availableWeeks.map((weekNum) => (
+              <option key={weekNum} value={`week-${weekNum}`}>
+                Week {weekNum}{weekNum === currentWeek ? ' (current)' : ''} ({countByWeek.get(weekNum) ?? 0})
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
-      {dictation ? <DictationPractice source="flashcards" sourceId="course-words" items={dictationItems}
-        startItems={dictationItems.filter(item => startIds.has(item.id)).slice(0, 10)} showChineseHelp={showChineseHelp}
+      {dictation ? <DictationPractice key={dictationSourceId} source="flashcards" sourceId={dictationSourceId} items={dictationItems}
+        startItems={dictationStartItems} showChineseHelp={showChineseHelp}
+        enableBatchAdvance onBatchStart={syncBatchPosition} onReviewMissed={handleReviewMissed}
+        onItemOutcome={onDictationItemOutcome}
         onEnableSpeech={onEnableSpeech} onExit={() => { setDictation(false); dictationButton.current?.focus(); }}
         renderPicture={item => imageByWordId[item.id] ? <img className="dictation-picture" src={imageByWordId[item.id]} alt={`${item.text} flashcard illustration`} width="512" height="512" /> : null}
         renderTeaching={item => {
-          const word = queue.find(entry => entry.id === item.id)!;
+          const word = words.find(entry => entry.id === item.id)!;
           return <DictationWordTeaching key={word.id} word={word} showChineseHelp={showChineseHelp} onKnow={onKnow} onReview={onReview} />;
         }} /> : <>
       <div className="flashcard-toolbar">
@@ -322,8 +461,8 @@ function DictationWordTeaching({ word, showChineseHelp, onKnow, onReview }: {
         order ? <OrderVisual presentation={order} word={word.text} /> :
           truth ? <TruthVisual presentation={truth} /> : null}
     </div>
-    <div className="dictation-actions"><Button variant="secondary" disabled={saving} onClick={() => void save('review')}>Add to review</Button>
-      <Button variant="secondary" disabled={saving} onClick={() => void save('known')}>I know this</Button></div>
+    <div className="dictation-actions"><Button variant="secondary" data-dictation-action="review" disabled={saving} onClick={() => void save('review')}>Add to review</Button>
+      <Button variant="secondary" data-dictation-action="known" disabled={saving} onClick={() => void save('known')}>I know this</Button></div>
     {feedback && <p role="status">{feedback}</p>}
   </>;
 }

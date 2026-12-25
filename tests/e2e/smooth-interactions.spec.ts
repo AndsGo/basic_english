@@ -11,14 +11,17 @@ test.describe('Smooth desktop shortcuts and mobile interactions', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // ? opens shortcuts modal and Escape closes it
+    await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeVisible();
     await page.keyboard.press('?');
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeHidden();
 
-    // Alt+4 jumps to Words
+    // Alt+4 jumps to Words (defaults to Practice training dashboard; List shows full word bank)
     await page.keyboard.press('Alt+4');
     await expect(page.getByRole('heading', { name: 'Course Words' })).toBeVisible();
+    await expect(page.getByLabel('Word training dashboard')).toBeVisible();
+    await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByText(/Showing 120 of \d+ words\./)).toBeVisible();
 
     // Switch to Flashcards: Previous / Flip / Next fits inside 900px viewport without scrolling

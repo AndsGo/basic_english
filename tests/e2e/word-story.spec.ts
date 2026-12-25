@@ -5,6 +5,7 @@ test('read the give story with Chinese help and retry its meaning check', async 
   await page.addInitScript(() => localStorage.setItem('basic-english-show-chinese-help', 'true'));
   await page.goto('/basic_english/');
   await page.getByRole('button', { name: 'Words', exact: true }).click();
+  await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.getByRole('button', { name: 'Read a story with give' }).click();
   await expect(page.getByText('我有一本书。我的朋友在这里。')).toBeVisible();
   const image = page.locator('.story-image');

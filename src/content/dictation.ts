@@ -2,7 +2,7 @@ import catalog from './storybookCatalog.json';
 
 export interface WordDictationRule {
   acceptedAlternatives?: string[];
-  exclusionReason?: string;
+  requiresContext?: boolean;
 }
 
 export interface StoryDictationItem {
@@ -13,8 +13,8 @@ export interface StoryDictationItem {
   acceptedAlternatives?: string[];
 }
 
-// Isolated audio cannot establish which spelling/sense was intended. These
-// words remain available in Study and in sentence dictation with context.
+// Isolated audio alone cannot establish which homophone/heteronym spelling was intended.
+// These words stay enabled in Word Dictation by showing a masked example sentence clue.
 const ambiguousWords = [
   'a', 'air', 'all', 'ant', 'ate', 'be', 'bee', 'berry', 'birth', 'blue',
   'board', 'brake', 'bread', 'but', 'buy', 'by', 'cell', 'cent', 'coarse',
@@ -38,7 +38,7 @@ const ambiguousWords = [
 ];
 
 export const wordDictationRules: Record<string, WordDictationRule> = Object.fromEntries(
-  ambiguousWords.map(id => [id, { exclusionReason: 'Practise this word in a sentence to make its spelling and meaning clear.' }]),
+  ambiguousWords.map(id => [id, { requiresContext: true }]),
 );
 
 // Reviewed regional spelling alternatives; never infer these during checking.

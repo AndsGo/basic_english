@@ -1,6 +1,6 @@
 import { TextArea } from './ui/TextFields';
 import { AnswerOption, Button } from './ui/Button';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { giveStory, type WordStoryContent } from '../content/wordStories';
 import type { Word } from '../domain/types';
 import { useSpeech } from '../speech/SpeechProvider';
@@ -10,20 +10,28 @@ import { StudyCardAction } from './StudyCardAction';
 import { loadStoryProgress, saveStoryProgress } from '../storage/storyProgress';
 import { DictationPractice } from './DictationPractice';
 import { storyDictationItems } from '../content/dictation';
+import { summarizeDictation, type DictationSession } from '../domain/dictation';
+import {
+  loadAllStoryDictationMemory,
+  recordStoryDictationCompletion,
+  saveStoryDictationMemory,
+} from '../domain/storyMemory';
 import {
   isArrowCapturableTarget,
   isImeComposing,
+  isInteractiveControlTarget,
   isTextEntryTarget,
   useHorizontalSwipe,
 } from '../utils/interaction';
 
-export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech, initialDictation = false, onExitDictation, onExitStory, nextStory, isStorySequence = false }: {
+export function WordStory({ words, showChineseHelp, story = giveStory, onReview, onEnableSpeech, initialDictation = false, autoPlayOnResume = false, onExitDictation, onExitStory, nextStory, isStorySequence = false }: {
   words: Word[];
   showChineseHelp: boolean;
   story?: WordStoryContent;
   onReview?: (word: Word) => Promise<void>;
   onEnableSpeech?: () => void;
   initialDictation?: boolean;
+  autoPlayOnResume?: boolean;
   onExitDictation?: () => void;
   onExitStory?: () => void;
   nextStory?: { title: string; open: () => void };
@@ -47,6 +55,10 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const { stop, speak, prefetch } = useSpeech();
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const sentenceInputRef = useRef<HTMLTextAreaElement>(null);
+  const nextStoryButtonRef = useRef<HTMLButtonElement>(null);
+  const primaryNavButtonRef = useRef<HTMLButtonElement>(null);
+  const shouldFocusSentenceRef = useRef(false);
   const initialPageText = !initialDictation && word ? story.pages[initialPageIndexRef.current]?.text : undefined;
   useEffect(() => {
     if (initialPageText) {
@@ -86,29 +98,66 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   const moveTo = useCallback((index: number, autoRead = false) => {
     stop();
     setPageIndex(index);
-    if (autoRead && story.pages[index]) {
-      speak(story.pages[index].text, 'Read story page', { restart: true });
+    if (autoRead) {
+      if (story.pages[index]) {
+        speak(story.pages[index].text, 'Read story page', { restart: true });
+      } else if (index === story.pages.length) {
+        speak(story.check.prompt, 'Read story question', { restart: true });
+      }
     }
     updateProgress({ ...progress, read: progress.read || index === story.pages.length, pageIndex: index, lastOpenedAt: new Date().toISOString() });
-  }, [progress, speak, stop, story.pages, updateProgress]);
+  }, [progress, speak, stop, story.check.prompt, story.pages, updateProgress]);
 
   const selectCheckOption = useCallback((index: number) => {
     const option = story.check.options[index];
     if (option === undefined) return;
+    if (index === story.check.correctIndex) {
+      shouldFocusSentenceRef.current = true;
+    }
     setAnswer(index);
     updateProgress({ ...progress, answer: { question: story.check.prompt, text: option, correct: index === story.check.correctIndex } });
   }, [progress, story.check.correctIndex, story.check.options, story.check.prompt, updateProgress]);
+
+  const focusEndNavigation = useCallback(() => {
+    const target = nextStoryButtonRef.current ?? primaryNavButtonRef.current;
+    if (target && !target.disabled) {
+      target.focus({ preventScroll: true });
+    } else {
+      contentRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  const saveCurrentSentence = useCallback(() => {
+    const trimmed = sentence.trim();
+    if (!trimmed) return false;
+    const saved = updateProgress({ ...progress, sentence: trimmed });
+    setSaveFeedback(saved ? 'Saved on this device.' : 'Kept for this visit.');
+    return true;
+  }, [progress, sentence, updateProgress]);
+
+  useEffect(() => {
+    if (isCheck && answer === story.check.correctIndex && shouldFocusSentenceRef.current) {
+      shouldFocusSentenceRef.current = false;
+      sentenceInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [answer, isCheck, story.check.correctIndex]);
 
   useEffect(() => {
     if (dictation || !word) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.defaultPrevented || isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey) return;
       if (document.querySelector('[role="dialog"]')) return;
 
       if (event.key === 'Escape') {
         if (isTextEntryTarget(event.target)) {
-          (event.target as HTMLElement).blur();
+          event.preventDefault();
+          if (event.target instanceof HTMLTextAreaElement && storySectionRef.current?.contains(event.target)) {
+            focusEndNavigation();
+          } else {
+            (event.target as HTMLElement).blur();
+            contentRef.current?.focus({ preventScroll: true });
+          }
           return;
         }
         const openDetails = storySectionRef.current
@@ -147,13 +196,37 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
         return;
       }
 
+      if (!isCheck && (event.key === ' ' || event.key === 'Enter') && !isInteractiveControlTarget(event.target)) {
+        event.preventDefault();
+        if (!event.repeat) moveTo(pageIndex + 1, true);
+        return;
+      }
+
       if ((event.key === 'r' || event.key === 'R') && !event.repeat) {
         event.preventDefault();
         if (isCheck) {
-          speak(story.check.prompt, 'Read story question');
+          speak(story.check.prompt, 'Read story question', { restart: true });
         } else if (page) {
-          speak(page.text, 'Read story page');
+          speak(page.text, 'Read story page', { restart: true });
         }
+        return;
+      }
+
+      if ((event.key === 's' || event.key === 'S') && !event.repeat) {
+        event.preventDefault();
+        if (isCheck) {
+          speak(story.check.prompt, 'Read story question', { restart: true, rate: 'slow' });
+        } else if (page) {
+          speak(page.text, 'Read story page', { restart: true, rate: 'slow' });
+        }
+        return;
+      }
+
+      if (isCheck && !event.repeat && (event.key === 'd' || event.key === 'D') && (storyDictationItems[story.id]?.length ?? 0) > 0) {
+        event.preventDefault();
+        stop();
+        setReviewFeedback('');
+        setDictation(true);
         return;
       }
 
@@ -168,7 +241,24 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [dictation, isCheck, moveTo, onExitStory, page, pageIndex, selectCheckOption, speak, stop, story.check.options.length, story.check.prompt, word]);
+  }, [dictation, focusEndNavigation, isCheck, moveTo, onExitStory, page, pageIndex, selectCheckOption, speak, stop, story.check.options.length, story.check.prompt, story.id, word]);
+
+  const handleSentenceKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (isImeComposing(event)) return;
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat && sentence.trim()) {
+        speak(sentence.trim(), 'Read my story sentence', { restart: true });
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat && saveCurrentSentence()) {
+        focusEndNavigation();
+      }
+    }
+  };
 
   const swipeHandlers = useHorizontalSwipe({
     disabled: dictation || !word,
@@ -183,13 +273,34 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
   if (!word) return <p>No stories for these words yet.</p>;
 
   const dictationItems = storyDictationItems[story.id] ?? [];
+  const handleStoryDictationComplete = useCallback((completedSession: DictationSession) => {
+    if (completedSession.originalSummary) return;
+    const summary = summarizeDictation(completedSession);
+    const attemptedPages = summary.firstCorrect + summary.retryCorrect + summary.shown;
+    if (attemptedPages === 0) return;
+    const existingDictation = loadAllStoryDictationMemory()[story.id];
+    const nextDictation = recordStoryDictationCompletion(existingDictation, {
+      firstCorrectPages: summary.firstCorrect,
+      totalPages: summary.total,
+      now: new Date().toISOString(),
+    });
+    saveStoryDictationMemory(story.id, nextDictation);
+  }, [story.id]);
+
   if (dictation) return <DictationPractice source="story" sourceId={story.id} title={story.title}
     items={dictationItems} startItems={dictationItems} showChineseHelp={showChineseHelp} onEnableSpeech={onEnableSpeech}
+    autoPlayOnResume={autoPlayOnResume}
+    onSessionComplete={handleStoryDictationComplete}
     exitLabel={initialDictation ? 'Back to stories' : undefined}
     onExit={() => { if (initialDictation && onExitDictation) onExitDictation(); else { setDictation(false); requestAnimationFrame(() => dictationEntry.current?.focus()); } }}
-    completionAction={isStorySequence ? <div className="dictation-next-story">{nextStory ? <>
-      <p>Up next: {nextStory.title}</p><Button onClick={() => { stop(); nextStory.open(); }}>Next story</Button>
-    </> : <p>You have reached the last story. Choose another story from the catalog or practise again.</p>}</div> : undefined}
+    nextRoundAction={isStorySequence && nextStory ? {
+      eyebrow: `Up next: ${nextStory.title}`,
+      label: 'Next story',
+      onSelect: () => { stop(); nextStory.open(); },
+    } : undefined}
+    completionEndMessage={isStorySequence && !nextStory
+      ? 'You have reached the last story. Choose another story from the catalog or practise again.'
+      : undefined}
     renderPicture={item => {
       const selected = dictationItems.find(entry => entry.id === item.id)!;
       const picture = story.pages[selected.pageIndex];
@@ -199,7 +310,7 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
       const selected = dictationItems.find(entry => entry.id === item.id)!;
       return <>
         {showChineseHelp && selected.chinese && <p lang="zh" className="muted">{selected.chinese}</p>}
-        {onReview && <><Button variant="secondary" loading={reviewFeedback === 'Saving...'} onClick={async () => {
+        {onReview && <><Button variant="secondary" data-dictation-action="review" loading={reviewFeedback === 'Saving...'} onClick={async () => {
           setReviewFeedback('Saving...');
           try { await onReview(word); setReviewFeedback('Added to word review.'); }
           catch { setReviewFeedback('Could not save. Please try again.'); }
@@ -261,18 +372,29 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
               {showChineseHelp && <p className="muted">{story.check.chinese}</p>}
               <div className="story-answers" role="group" aria-label="Story question answers">
                 {story.check.options.map((option, index) => <AnswerOption key={option} type="button"
-                  selected={answer === index} result={index === story.check.correctIndex ? 'correct' : 'retry'} onClick={() => selectCheckOption(index)}>{option}</AnswerOption>)}
+                  selected={answer === index} result={index === story.check.correctIndex ? 'correct' : 'retry'} onClick={() => selectCheckOption(index)}>
+                  <kbd className="story-option-key" aria-hidden="true">{index + 1}</kbd>
+                  <span>{option}</span>
+                </AnswerOption>)}
               </div>
               {answer !== null && <p role="status">{answer === story.check.correctIndex ? story.check.success : story.check.retry}</p>}
               {answer === story.check.correctIndex && <div className="story-practice">
                 <p>Now make your own sentence:</p>
                 <strong>{story.practice}</strong>
-                <TextArea label="Your sentence" id="story-sentence" rows={3} value={sentence} placeholder={story.practice}
-                  onChange={(event) => { setSentence(event.target.value); setSaveFeedback(''); }} />
+                <TextArea
+                  ref={sentenceInputRef}
+                  label="Your sentence"
+                  id="story-sentence"
+                  rows={3}
+                  value={sentence}
+                  placeholder={story.practice}
+                  hint="Enter: save · Shift+Enter: new line · Ctrl+Enter: listen · Esc: skip"
+                  onKeyDown={handleSentenceKeyDown}
+                  onChange={(event) => { setSentence(event.target.value); setSaveFeedback(''); }}
+                />
                 <div className="story-practice-actions">
                   <Button variant="secondary" type="button" disabled={!sentence.trim()} onClick={() => {
-                    const saved = updateProgress({ ...progress, sentence: sentence.trim() });
-                    setSaveFeedback(saved ? 'Saved on this device.' : 'Kept for this visit.');
+                    saveCurrentSentence();
                   }}>Save my sentence</Button>
                   <SpeechButton text={sentence} label="Read my story sentence" />
                   {Boolean(progress.sentence?.trim() || (saveFeedback && sentence.trim())) && (
@@ -325,13 +447,13 @@ export function WordStory({ words, showChineseHelp, story = giveStory, onReview,
               setAnswer(null);
               moveTo(0, true);
             }}>Read again</Button>
-            <Button variant="primary" type="button" title={`Up next: ${nextStory.title}`} onClick={() => {
+            <Button ref={nextStoryButtonRef} variant="primary" type="button" title={`Up next: ${nextStory.title}`} onClick={() => {
               stop();
               nextStory.open();
             }}>Next story</Button>
           </div>
         ) : (
-          <Button variant="primary" type="button" onClick={() => {
+          <Button ref={primaryNavButtonRef} variant="primary" type="button" onClick={() => {
             if (isCheck) setAnswer(null);
             moveTo(isCheck ? 0 : pageIndex + 1, true);
           }}>{isCheck ? 'Read again' : pageIndex === story.pages.length - 1 ? 'Finish story' : 'Next page'}</Button>
