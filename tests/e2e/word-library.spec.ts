@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('browse every core word and reset the library search', async ({ page }) => {
   await page.goto('/basic_english/');
   await page.getByRole('button', { name: 'Words', exact: true }).click();
-  await page.getByRole('button', { name: '850 Library' }).click();
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await page.getByRole('button', { name: '850 Library', exact: true }).click();
   const entries = page.locator('.basic-library-item');
   await expect(entries).toHaveCount(120);
   await expect(page.getByText('850 / 850')).toBeVisible();

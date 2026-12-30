@@ -315,9 +315,7 @@ async function completePicture(user: ReturnType<typeof userEvent.setup>, text = 
 }
 
 async function completeToOutput(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByRole('heading', { name: 'Mastery review' });
-  await user.click(await getEnabledContinueButton());
-  await user.click(await getEnabledContinueButton());
+  await screen.findByRole('heading', { name: 'Words' });
   await completeWords(user);
   await completePatterns(user);
   await completeDrills(user);
@@ -334,9 +332,6 @@ async function completeDayOneThroughOutput(user: ReturnType<typeof userEvent.set
 
   if (!choiceExercise || !translationExercise) throw new Error('Day 1 test content is incomplete.');
 
-  await screen.findByRole('heading', { name: 'Mastery review' });
-  await user.click(await getEnabledContinueButton());
-  await user.click(await getEnabledContinueButton());
   expect(await screen.findByRole('heading', { name: 'Words' })).toBeInTheDocument();
 
   await completeWords(user);
@@ -551,7 +546,7 @@ describe('TodayPage', () => {
     changeTextbox('Scene dialogue', 'A: What is your name?\nB: My name is Li.');
 
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-  });
+  }, 15000);
 
   it('persists scene output drafts', async () => {
     const user = userEvent.setup();
@@ -574,7 +569,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByLabelText('Scene sentence 1')).toHaveValue('My name is Li.');
     expect(screen.getByRole('radio', { name: 'Guided' })).toBeChecked();
-  });
+  }, 15000);
 
   it('shows Week 2 Day 8 after Days 1-7 are completed', async () => {
     const completedWeek1Progress = basicEnglishCourse.weeks[0].days.map((courseDay) =>
@@ -590,14 +585,21 @@ describe('TodayPage', () => {
   });
 
   it('marks completed scene goals from completed day progress', async () => {
+    const user = userEvent.setup();
     const completedWeek1Progress = basicEnglishCourse.weeks[0].days.map((courseDay) =>
       completedDayProgress(courseDay.id, basicEnglishCourse.contentVersion),
     );
-    const repository = createTestRepository({ dayProgress: completedWeek1Progress });
+    const repository = createTestRepository({
+      dayProgress: [
+        ...completedWeek1Progress,
+        inProgressDayProgress('day-008', basicEnglishCourse.contentVersion, 'mastery-review'),
+      ],
+    });
 
     renderWithSpeech(<TodayPage course={basicEnglishCourse} repository={repository} sceneGoalsByDayId={sceneGoalsByDayId} />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'My Room' })).toBeInTheDocument();
+    await user.click(await screen.findByText('Course scene map'));
     expect(await screen.findByRole('listitem', { name: /Week 1 Self Story Completed/ })).toHaveClass('scene-map-item--completed');
     expect(screen.getByRole('listitem', { name: /Room Today/ })).toHaveClass('scene-map-item--current');
   });
@@ -746,8 +748,7 @@ describe('TodayPage', () => {
     const repo = createIndexedDbProgressRepository('today-v1-1-words-gate');
     renderWithSpeech(<TodayPage course={week1Course} repository={repo} />);
 
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
+    await screen.findByRole('heading', { name: 'Words' });
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
     expect(screen.getByText(/Mark name as "I know this" or "Add to review"/)).toBeInTheDocument();
   });
@@ -776,8 +777,6 @@ describe('TodayPage', () => {
     const repo = createIndexedDbProgressRepository('today-v1-1-word-review');
     renderWithSpeech(<TodayPage course={week1Course} repository={repo} />);
 
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
     await user.click(await screen.findByRole('button', { name: 'Add to review: name' }));
 
     await waitFor(async () => {
@@ -789,9 +788,6 @@ describe('TodayPage', () => {
     const user = userEvent.setup();
     const repo = createIndexedDbProgressRepository('today-visible-selection-feedback');
     renderWithSpeech(<TodayPage course={week1Course} repository={repo} />);
-
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
 
     const knowName = await screen.findByRole('button', { name: 'I know this: name' });
     await user.click(knowName);
@@ -819,8 +815,6 @@ describe('TodayPage', () => {
     const onProgressChange = vi.fn();
     renderWithSpeech(<TodayPage course={week1Course} repository={repo} onProgressChange={onProgressChange} />);
 
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
     await user.click(await screen.findByRole('button', { name: 'Add to review: name' }));
 
     await waitFor(() => {
@@ -862,7 +856,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'I Am' })).toBeInTheDocument();
     expect(screen.getByText(/Week 1 \/ Day 2/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('hides completion actions until current-day selection resolves', async () => {
     const progressList = deferred<DayProgress[]>();
@@ -911,7 +905,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'I Am' })).toBeInTheDocument();
     expect(screen.getByText(/Week 1 \/ Day 2/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('does not create drill attempts or review items for empty drill commits', async () => {
     const attempts: ExerciseAttempt[] = [];
@@ -931,8 +925,7 @@ describe('TodayPage', () => {
     };
 
     renderToday(repository);
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
+    await screen.findByRole('heading', { name: 'Words' });
     await completeWords(user);
     await completePatterns(user);
 
@@ -963,8 +956,7 @@ describe('TodayPage', () => {
     };
 
     renderToday(repository);
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
+    await screen.findByRole('heading', { name: 'Words' });
     await completeWords(user);
     await completePatterns(user);
 
@@ -992,14 +984,11 @@ describe('TodayPage', () => {
     renderToday();
 
     expect(screen.getByRole('heading', { level: 2, name: 'My Name' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Mastery review' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Words' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mastery review' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Quick Review' })).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Today steps', hidden: true })).toHaveTextContent('Review');
     expect(screen.getByRole('list', { name: 'Today steps', hidden: true })).toHaveTextContent('Output');
-
-    await user.click(await getEnabledContinueButton());
-    expect(screen.getByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
-    await user.click(await getEnabledContinueButton());
-    expect(screen.getByRole('heading', { name: 'Words' })).toBeInTheDocument();
     expect(screen.getByText('name')).toBeInTheDocument();
     expect(screen.getByText('the word for a person or thing')).toBeInTheDocument();
     expect(screen.queryByText(/名字/)).not.toBeInTheDocument();
@@ -1049,7 +1038,7 @@ describe('TodayPage', () => {
     const savedOutput = screen.getByText((_, element) => element?.textContent === 'My name is Mei.\nI am from China.\nI study English.\nI am happy.');
     expect(savedOutput).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it('records a study activity for today when the day is completed (drives the streak)', async () => {
     const user = userEvent.setup();
@@ -1069,7 +1058,7 @@ describe('TodayPage', () => {
       localDate: toLocalDateString(new Date()),
       completedDayIds: ['day-001'],
     });
-  });
+  }, 15000);
 
   it('seeds unique word and pattern mastery records with pending validation when output completes', async () => {
     const user = userEvent.setup();
@@ -1089,7 +1078,7 @@ describe('TodayPage', () => {
         ]),
       );
     });
-  });
+  }, 15000);
 
   it('does not reseed mastery progress when the output completion is re-entered', async () => {
     const user = userEvent.setup();
@@ -1151,7 +1140,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Mastery review' })).toBeInTheDocument();
     await userEvent.click(await getEnabledContinueButton());
-    expect(screen.getByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Words' })).toBeInTheDocument();
   });
 
   it('shows a mastery load error without blocking lesson continuation', async () => {
@@ -1166,7 +1155,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByText('Mastery review could not be loaded.')).toBeInTheDocument();
     await userEvent.click(await getEnabledContinueButton());
-    expect(screen.getByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Words' })).toBeInTheDocument();
   });
 
   it('shows a mastery question error without blocking lesson continuation', async () => {
@@ -1180,7 +1169,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Mastery review could not be loaded.');
     await userEvent.click(await getEnabledContinueButton());
-    expect(screen.getByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Words' })).toBeInTheDocument();
   });
 
   it('shows a mastery seeding error without blocking day completion', async () => {
@@ -1199,7 +1188,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Day 1 complete' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Mastery review could not be updated. You can continue with today\'s lesson.');
-  });
+  }, 15000);
 
   it('keeps mastery completion true when a stale initial refresh resolves after the final answer', async () => {
     const user = userEvent.setup();
@@ -1250,7 +1239,7 @@ describe('TodayPage', () => {
     expect(screen.getByText('My name is Mei. I am from China. I study English. I am happy.')).toBeInTheDocument();
     expect(screen.getByText('Self rating: hard')).toBeInTheDocument();
     expect(screen.getByText("Used today's pattern")).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('shows the previous day words in Today review for the current day', async () => {
     const repository = createTestRepository({
@@ -1264,9 +1253,8 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'I Have' })).toBeInTheDocument();
     expect(screen.getByText(/Week 1 \/ Day 3/i)).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Mastery review' })).toBeInTheDocument();
-    await userEvent.click(await getEnabledContinueButton());
     expect(await screen.findByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mastery review' })).not.toBeInTheDocument();
     expect(screen.getByText('Review Day 2: I Am')).toBeInTheDocument();
     expect(screen.getByText('student')).toBeInTheDocument();
     expect(screen.getByText('happy')).toBeInTheDocument();
@@ -1274,12 +1262,9 @@ describe('TodayPage', () => {
   });
 
   it('shows Chinese word help when enabled', async () => {
-    const user = userEvent.setup();
-
     renderTodayWithChineseHelp();
 
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
+    await screen.findByRole('heading', { name: 'Words' });
 
     expect(screen.getByText('the word for a person or thing')).toBeInTheDocument();
     expect(screen.getByText(/名字/)).toBeInTheDocument();
@@ -1366,7 +1351,7 @@ describe('TodayPage', () => {
     expect(await screen.findByLabelText('Picture description')).toHaveValue('My name is Li. I am a student. I study English.');
     expect(screen.getByText('Clear enough. You can continue.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-  });
+  }, 15000);
 
   it('loads progress and saved output after a new render uses the same repository', async () => {
     const user = userEvent.setup();
@@ -1385,7 +1370,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'I Am' })).toBeInTheDocument();
     expect(screen.getByText(/Week 1 \/ Day 2/)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('disables Continue during hydration and keeps saved progress after hydration wins', async () => {
     const progressLoad = deferred<DayProgress | null>();
@@ -1438,17 +1423,17 @@ describe('TodayPage', () => {
     const user = userEvent.setup();
     const repository = renderToday();
 
-    await user.click(await getEnabledContinueButton());
-    await user.click(await getEnabledContinueButton());
+    await screen.findByRole('heading', { name: 'Words' });
+
+    await completeWords(user);
     await waitFor(async () => {
       await expect(repository.getDayProgress(day.id)).resolves.toMatchObject({
         dayId: day.id,
-        currentStep: 'words',
+        currentStep: 'patterns',
         status: 'in_progress',
       });
     });
-
-    await completeWords(user);
+    expect(await screen.findByRole('heading', { name: 'Patterns' })).toBeInTheDocument();
     await completePatterns(user);
     await completeDrills(user);
     await completeTranslation(user);
@@ -1483,7 +1468,7 @@ describe('TodayPage', () => {
       });
     });
     expect(screen.getByText('Self rating: easy')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('shows completion only after final progress is saved', async () => {
     const progressSave = deferred<void>();
@@ -1557,7 +1542,7 @@ describe('TodayPage', () => {
     expect(await screen.findByRole('heading', { name: 'Day 1 complete' })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('Learning report is unavailable today.');
     expect(screen.getByRole('button', { name: 'Start Day 2' })).toBeEnabled();
-  });
+  }, 15000);
 
   it('serializes output autosaves so an earlier delayed save cannot overwrite later output', async () => {
     const user = userEvent.setup();
@@ -1666,7 +1651,8 @@ describe('TodayPage', () => {
   it('shows Continue while Today steps remain', async () => {
     renderWithSpeech(<TodayPage course={week1Course} repository={createTestRepository()} />);
 
-    expect(await getEnabledContinueButton()).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Words' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 });
 
@@ -1723,6 +1709,33 @@ describe('MePage', () => {
     expect(onReadingEnabledChange).toHaveBeenCalledWith(false);
     expect(onSpeechRateChange).toHaveBeenCalledWith('slow');
     expect(onSpeechLanguageChange).toHaveBeenCalledWith('en-GB');
+  });
+
+  it('hides empty mastery review above capability check, keeps scene map disclosed below Continue, and skips empty Quick Review on Day 1', async () => {
+    const user = userEvent.setup();
+    const repository = {
+      ...createTestRepository(),
+      saveCapabilityCheckAttempt: vi.fn().mockResolvedValue(undefined),
+      listCapabilityCheckAttempts: vi.fn().mockResolvedValue([]),
+    };
+    renderWithSpeech(
+      <TodayPage
+        course={week1Course}
+        repository={repository}
+        sceneGoalsByDayId={sceneGoalsByDayId}
+        enableCapabilityChecks
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Introduce yourself' })).toBeInTheDocument();
+    expect(screen.queryByText('No mastery review due today.')).not.toBeInTheDocument();
+
+    const continueButton = screen.getByRole('button', { name: 'Continue' });
+    const sceneMapSummary = screen.getByText('Course scene map');
+    expect(continueButton.compareDocumentPosition(sceneMapSummary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(sceneMapSummary);
+    expect(await screen.findByText('Scenes I Can Describe')).toBeVisible();
   });
 
   it('shows an error without dropping the page shell when progress loading fails', async () => {

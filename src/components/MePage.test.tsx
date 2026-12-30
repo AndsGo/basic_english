@@ -457,8 +457,10 @@ describe('MePage view switch and Settings controls', () => {
       </SpeechProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'All' }));
-    expect(screen.getByText('Turn on reading aloud to hear voice playback.')).toBeInTheDocument();
+    expect(screen.getByText('Voice options · British English · Normal')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Preview voice' })).not.toBeInTheDocument();
+    await user.click(screen.getByText('Voice options · British English · Normal'));
+    expect(screen.getAllByText('Saved for when reading aloud is enabled.')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'GitHub Repository' })).toHaveAttribute(
       'href',
       'https://github.com/AndsGo/basic_english',

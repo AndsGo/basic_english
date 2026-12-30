@@ -57,11 +57,12 @@ const shortcutGroups: Array<{ title: string; items: Array<{ keys: string; action
 interface LayoutProps {
   activeTab: TabId;
   onTabChange: (tab: TabId) => void;
+  onTabPrefetch?: (tab: TabId) => void;
   reviewCount?: number;
   children: ReactNode;
 }
 
-export function Layout({ activeTab, onTabChange, reviewCount, children }: LayoutProps) {
+export function Layout({ activeTab, onTabChange, onTabPrefetch, reviewCount, children }: LayoutProps) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -160,6 +161,8 @@ export function Layout({ activeTab, onTabChange, reviewCount, children }: Layout
             className={tab.id === activeTab ? 'nav-item active' : 'nav-item'}
             aria-pressed={tab.id === activeTab}
             title={`${tab.label} (${tab.shortcut})`}
+            onPointerEnter={() => onTabPrefetch?.(tab.id)}
+            onFocus={() => onTabPrefetch?.(tab.id)}
             onClick={() => onTabChange(tab.id)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">

@@ -21,15 +21,28 @@ function answersMatch(question: MasteryQuestion, answer: string | string[]): boo
   return typeof answer === 'string' && answer.trim().toLowerCase() === question.correctAnswer.toLowerCase();
 }
 
+export interface MasteryReviewStatus {
+  loading: boolean;
+  dueCount: number;
+  completedCount: number;
+  hasError: boolean;
+}
+
 export function MasteryReviewPanel({
   course,
   repository,
   now = defaultNow,
+  hideWhenEmpty = false,
+  hideEmptyState = false,
+  onStatusChange,
   onChange,
 }: {
   course: Course;
   repository: ProgressRepository;
   now?: () => Date;
+  hideWhenEmpty?: boolean;
+  hideEmptyState?: boolean;
+  onStatusChange?: (status: MasteryReviewStatus) => void;
   onChange?: () => void;
 }) {
   const [questions, setQuestions] = useState<ScheduledQuestion[]>([]);
@@ -84,6 +97,15 @@ export function MasteryReviewPanel({
 
   const scheduled = questions[position];
   const question = scheduled?.question;
+
+  useEffect(() => {
+    onStatusChange?.({
+      loading,
+      dueCount: Math.max(0, questions.length - position),
+      completedCount,
+      hasError: loadError,
+    });
+  }, [completedCount, loadError, loading, onStatusChange, position, questions.length]);
 
   const submitAnswer = useCallback(async (answer: string | string[]) => {
     if (!scheduled || saving || answered) return;
@@ -179,6 +201,9 @@ export function MasteryReviewPanel({
   }
 
   if (!question) {
+    if (hideEmptyState || (hideWhenEmpty && completedCount === 0)) {
+      return null;
+    }
     return (
       <section className="mastery-review-panel mastery-review-panel--empty">
         <h2>Mastery review</h2>

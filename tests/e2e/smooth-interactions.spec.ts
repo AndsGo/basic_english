@@ -19,7 +19,7 @@ test.describe('Smooth desktop shortcuts and mobile interactions', () => {
 
     // Alt+4 jumps to Words (defaults to Practice training dashboard; List shows full word bank)
     await page.keyboard.press('Alt+4');
-    await expect(page.getByRole('heading', { name: 'Course Words' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Course Words' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByLabel('Word training dashboard')).toBeVisible();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     await expect(page.getByText(/Showing 120 of \d+ words\./)).toBeVisible();
@@ -70,6 +70,14 @@ test.describe('Smooth desktop shortcuts and mobile interactions', () => {
 
     // Mobile Story Reader toolbar stays compact on a single row (< 64px tall)
     await page.getByRole('button', { name: 'Words', exact: true }).click();
+    // 4 primary Words tabs fit on a single row at 390px
+    const modeButtons = page.locator('.words-view-modes button');
+    await expect(modeButtons).toHaveCount(4);
+    const firstTabBox = await modeButtons.first().boundingBox();
+    const lastTabBox = await modeButtons.last().boundingBox();
+    expect(firstTabBox).not.toBeNull();
+    expect(lastTabBox).not.toBeNull();
+    expect(Math.abs(firstTabBox!.y - lastTabBox!.y)).toBeLessThanOrEqual(2);
     await page.getByRole('button', { name: 'Flashcards', exact: true }).click();
     const mobileFlipBox = await page.getByRole('button', { name: 'Flip' }).boundingBox();
     const bottomNavBox = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();

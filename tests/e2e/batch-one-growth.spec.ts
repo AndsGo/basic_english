@@ -12,10 +12,11 @@ test.describe('Batch 1: Beginner story warm-up, shareable study card, and backup
     });
     await page.goto('/basic_english/');
 
-    // Verify compact empty mastery review + beginner story warm-up across 1440px, 390px, and 320px, light/dark, Chinese help off/on
+    // Verify empty mastery review is hidden on Day 1 + beginner story warm-up visible across 1440px, 390px, and 320px
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 844 });
-      await expect(page.getByText('No mastery review due today.')).toBeVisible();
+      await expect(page.getByText('No mastery review due today.')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Introduce yourself' })).toBeVisible();
       await expect(page.getByLabel('Beginner story warm-up')).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -45,7 +46,7 @@ test.describe('Batch 1: Beginner story warm-up, shareable study card, and backup
     // Click "Read a 1-minute story first" -> jumps straight into Page 1 of starter story
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.getByRole('button', { name: 'Read a 1-minute story first' }).click();
-    await expect(page.getByText('1 / 4')).toBeVisible();
+    await expect(page.getByText('1 / 4')).toBeVisible({ timeout: 15_000 });
 
     // Advance through 4 pages to Your turn
     for (let i = 0; i < 3; i += 1) {

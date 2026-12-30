@@ -59,7 +59,7 @@ describe('ReviewPage', () => {
     await user.click(screen.getByRole('button', { name: 'I know this' }));
 
     await waitFor(() => {
-      expect(screen.getByText('No practice items due today.')).toBeInTheDocument();
+      expect(screen.getByText('No review is due now.')).toBeInTheDocument();
     });
   });
 
@@ -184,7 +184,7 @@ describe('ReviewPage', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent(/later/i);
     await waitFor(() => {
-      expect(screen.getByText('No practice items due today.')).toBeInTheDocument();
+      expect(screen.getByText('No review is due now.')).toBeInTheDocument();
     });
 
     const active = await repo.listReviewItems('active');
@@ -265,5 +265,32 @@ describe('ReviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'Mastery review' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Practice again' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'name' })).toBeInTheDocument();
+  });
+
+  it('shows a single unified empty state without duplicate empty headings when all buckets are clear', async () => {
+    const repo = createIndexedDbProgressRepository('review-page-unified-empty');
+    render(<ReviewPage course={basicEnglishCourse} repository={repo} />);
+
+    expect(await screen.findByText('No review is due now.')).toBeInTheDocument();
+    expect(screen.queryByText('No mastery review due today.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No capability checks due today.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No practice items due today.')).not.toBeInTheDocument();
+  });
+
+  it('uses human-readable labels instead of raw database identifiers on review cards', async () => {
+    const repo = createIndexedDbProgressRepository('review-page-human-eyebrow');
+    await repo.saveReviewItem(
+      createWordReviewItem({
+        wordId: 'apple',
+        wordText: 'apple',
+        sourceDayId: 'words-page',
+        now: '2026-05-26T00:00:00.000Z',
+      }),
+    );
+
+    render(<ReviewPage course={basicEnglishCourse} repository={repo} />);
+
+    expect(await screen.findByText('Word · Words practice')).toBeInTheDocument();
+    expect(screen.queryByText('word / words-page')).not.toBeInTheDocument();
   });
 });

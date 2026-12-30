@@ -233,6 +233,7 @@ export function TodayPage({
     const patternIds = previousDay?.patternIds.slice(0, day.review.patternCount) ?? [];
     return course.patterns.filter((pattern) => patternIds.includes(pattern.id));
   }, [course.patterns, day.review.patternCount, previousDay]);
+  const hasQuickReviewWork = Boolean(previousDay && (reviewWords.length > 0 || reviewPatterns.length > 0));
   const currentWeek = useMemo(() => course.weeks.find((week) => week.id === day.weekId) ?? course.weeks[0], [course.weeks, day.weekId]);
   const drillExercises = useMemo(() => day.exercises.filter((exercise) => exercise.type !== 'translation'), [day.exercises]);
   const translationExercises = useMemo(
@@ -382,7 +383,46 @@ export function TodayPage({
       ]);
 
       if (!isMounted) return;
-      setDayProgress(normalizeDayProgress(savedProgress ?? startDay(day.id, course.contentVersion, new Date().toISOString())));
+      const now = new Date();
+      let initialProgress = normalizeDayProgress(savedProgress ?? startDay(day.id, course.contentVersion, now.toISOString()));
+
+      if (!savedProgress && initialProgress.currentStep === 'mastery-review') {
+        const localDate = toLocalDateString(now);
+        let dueCount = 0;
+        let completedMasteryCount = 0;
+        let hasMasteryLoadError = false;
+        try {
+          const [records, session] = await Promise.all([
+            repository.listMasteryProgress(),
+            repository.getMasteryReviewSession(localDate),
+          ]);
+          const completedProgressIds = session?.completedProgressIds ?? [];
+          completedMasteryCount = completedProgressIds.length;
+          const due = selectDueMasteryProgress(records, {
+            now: now.toISOString(),
+            completedProgressIds,
+            limit: Math.max(0, 8 - completedProgressIds.length),
+          });
+          due.forEach((progress) => buildMasteryQuestion(progress, course));
+          dueCount = due.length;
+        } catch {
+          hasMasteryLoadError = true;
+        }
+        if (!isMounted) return;
+        setIsMasteryReviewComplete(dueCount === 0);
+
+        if (!hasMasteryLoadError) {
+          const hasMasteryWork = dueCount > 0 || completedMasteryCount > 0 || Boolean(capabilityCheckTask);
+          if (!hasMasteryWork) {
+            initialProgress = completeStep(initialProgress, 'mastery-review', now.toISOString());
+          }
+          if (initialProgress.currentStep === 'review' && !hasQuickReviewWork) {
+            initialProgress = completeStep(initialProgress, 'review', now.toISOString());
+          }
+        }
+      }
+
+      setDayProgress(initialProgress);
       const nextOutput = savedOutput ?? createInitialOutput(day.id);
       setOutputDraft(withSceneOutput(nextOutput, sceneGoal));
       setPictureDescriptionDraft(savedPictureDescription ?? createInitialPictureDescription(day.id, pictureTask?.id));
@@ -401,7 +441,7 @@ export function TodayPage({
     return () => {
       isMounted = false;
     };
-  }, [course.contentVersion, day.id, repository, sceneGoal, pictureTask?.id]);
+  }, [capabilityCheckTask, course, day.id, hasQuickReviewWork, pictureTask?.id, repository, sceneGoal]);
 
   const wordLabels = useMemo(
     () => Object.fromEntries(words.map((word) => [word.id, word.text])),
@@ -663,7 +703,11 @@ export function TodayPage({
     if (isHydrating || isAdvancing || !currentGate.isComplete) return;
 
     const now = new Date().toISOString();
-    const updatedProgress = completeStep(dayProgress, currentStep, now);
+    let updatedProgress = completeStep(dayProgress, currentStep, now);
+    const shouldSkipEmptyQuickReview = updatedProgress.currentStep === 'review' && !hasQuickReviewWork;
+    if (shouldSkipEmptyQuickReview) {
+      updatedProgress = completeStep(updatedProgress, 'review', now);
+    }
     stopSpeech();
     setIsAdvancing(true);
     try {
@@ -703,6 +747,18 @@ export function TodayPage({
           missingRequirements: currentGate.missingRequirements,
         },
       });
+      if (shouldSkipEmptyQuickReview) {
+        await repository.saveStepCompletion({
+          id: makeStepCompletionId(day.id, 'review'),
+          dayId: day.id,
+          stepId: 'review',
+          isComplete: true,
+          completedAt: now,
+          summary: {
+            missingRequirements: [],
+          },
+        });
+      }
       await repository.saveDayProgress(updatedProgress);
       setDayProgress(updatedProgress);
       if (updatedProgress.currentStep === 'done') {
@@ -789,8 +845,13 @@ export function TodayPage({
 
       <div ref={stepPanelRef} className="panel today-step-panel">
         {isHydrating ? (
-          <section>
+          <section className="panel-skeleton" aria-busy="true">
             <h3>Loading today...</h3>
+            <div className="skeleton-lines" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
           </section>
         ) : (
           <>
@@ -800,6 +861,7 @@ export function TodayPage({
                 <MasteryReviewPanel
                   course={course}
                   repository={repository}
+                  hideWhenEmpty={Boolean(capabilityCheckTask)}
                   onChange={() => {
                     void refreshMasteryReviewCompletion();
                     onProgressChange?.();
@@ -948,29 +1010,39 @@ export function TodayPage({
         )}
       </div>
 
-      {currentStep === 'mastery-review' && allSceneGoals.length > 0 && sceneGoal && (
-        <SceneMap goals={allSceneGoals} completedSceneIds={completedSceneIds} currentSceneId={sceneGoal.id} />
-      )}
+      {(hasMasterySeedingError || (!isHydrating && !currentGate.isComplete) || hasStickyNext) && (
+        <div className="today-action-footer">
+          {hasMasterySeedingError && <p role="alert">Mastery review could not be updated. You can continue with today&apos;s lesson.</p>}
 
-      {hasMasterySeedingError && <p role="alert">Mastery review could not be updated. You can continue with today&apos;s lesson.</p>}
+          {!isHydrating && !currentGate.isComplete && (
+            <div className="requirement-list" role="status">
+              {currentGate.missingRequirements.map((requirement) => (
+                <p key={requirement}>{requirement}</p>
+              ))}
+            </div>
+          )}
 
-      {!isHydrating && !currentGate.isComplete && (
-        <div className="requirement-list" role="status">
-          {currentGate.missingRequirements.map((requirement) => (
-            <p key={requirement}>{requirement}</p>
-          ))}
+          {hasStickyNext && (
+            <Button variant="primary"
+              type="button"
+              className="sticky-next"
+              onClick={moveNext}
+              disabled={isHydrating || isAdvancing || !currentGate.isComplete}
+              loading={isAdvancing} loadingLabel="Saving...">
+              Continue
+            </Button>
+          )}
         </div>
       )}
 
-      {hasStickyNext && (
-        <Button variant="primary"
-          type="button"
-          className="sticky-next"
-          onClick={moveNext}
-          disabled={isHydrating || isAdvancing || !currentGate.isComplete}
-          loading={isAdvancing} loadingLabel="Saving...">
-          Continue
-        </Button>
+      {currentStep === 'mastery-review' && allSceneGoals.length > 0 && sceneGoal && (
+        <details className="panel today-scene-map-disclosure">
+          <summary>
+            <span>Course scene map</span>
+            <span className="muted">{completedSceneIds.length} / {allSceneGoals.length} scenes completed</span>
+          </summary>
+          <SceneMap goals={allSceneGoals} completedSceneIds={completedSceneIds} currentSceneId={sceneGoal.id} />
+        </details>
       )}
     </section>
   );

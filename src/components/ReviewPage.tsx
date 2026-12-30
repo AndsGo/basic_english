@@ -9,12 +9,39 @@ import {
 } from '../domain/review';
 import type { Course, SceneRemixTask } from '../domain/types';
 import type { ProgressRepository } from '../storage/progressRepository';
-import { MasteryReviewPanel } from './MasteryReviewPanel';
+import { MasteryReviewPanel, type MasteryReviewStatus } from './MasteryReviewPanel';
 import { PictureDescriptionReviewCard } from './PictureDescriptionReviewCard';
 import { SceneRemixCard, type SceneRemixSubmitResult } from './SceneRemixCard';
 import { selectDueCapabilityAttempts, type CapabilityCheckAttempt } from '../domain/capabilityCheck';
 import { capabilityChecksByDayId } from '../content/capabilityChecks';
 import { CapabilityCheckPanel } from './CapabilityCheckPanel';
+
+const REVIEW_TYPE_LABELS: Record<ReviewItem['type'], string> = {
+  word: 'Word',
+  pattern: 'Sentence pattern',
+  exercise: 'Practice drill',
+  translation: 'Translation',
+  output: 'Daily expression',
+  scene_remix: 'Scene remix',
+  picture_description: 'Picture description',
+};
+
+function formatReviewSourceLabel(sourceDayId: string): string {
+  if (sourceDayId === 'words-page' || sourceDayId === 'words-practice') {
+    return 'Words practice';
+  }
+  const dayMatch = /^day-(\d+)$/.exec(sourceDayId);
+  if (dayMatch) {
+    return `Day ${Number(dayMatch[1])}`;
+  }
+  return sourceDayId.replace(/[_-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function formatReviewItemEyebrow(item: Pick<ReviewItem, 'type' | 'sourceDayId'>): string {
+  const typeLabel = REVIEW_TYPE_LABELS[item.type] ?? item.type.replace(/[_-]+/g, ' ');
+  const sourceLabel = formatReviewSourceLabel(item.sourceDayId);
+  return `${typeLabel} · ${sourceLabel}`;
+}
 
 function makeSceneRemixTaskFromReviewItem(item: ReviewItem): SceneRemixTask {
   return {
@@ -42,9 +69,16 @@ export function ReviewPage({
   onReviewChange?: () => void;
 }) {
   const [items, setItems] = useState<ReviewItem[]>([]);
+  const [itemsLoading, setItemsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [capabilityAttempts, setCapabilityAttempts] = useState<CapabilityCheckAttempt[]>([]);
+  const [masteryStatus, setMasteryStatus] = useState<MasteryReviewStatus>({
+    loading: true,
+    dueCount: 0,
+    completedCount: 0,
+    hasError: false,
+  });
 
   const loadItems = useCallback(async () => {
     try {
@@ -59,11 +93,14 @@ export function ReviewPage({
       setItems([]);
       setCapabilityAttempts([]);
       setLoadError(true);
+    } finally {
+      setItemsLoading(false);
     }
   }, [repository]);
 
   useEffect(() => {
     let isMounted = true;
+    setItemsLoading(true);
 
     async function loadActiveItems() {
       try {
@@ -79,6 +116,8 @@ export function ReviewPage({
         if (!isMounted) return;
         setItems([]);
         setLoadError(true);
+      } finally {
+        if (isMounted) setItemsLoading(false);
       }
     }
 
@@ -142,98 +181,132 @@ export function ReviewPage({
     onReviewChange?.();
   }, [loadItems, onReviewChange]);
 
+  const handleMasteryStatusChange = useCallback((status: MasteryReviewStatus) => {
+    setMasteryStatus((prev) => {
+      if (
+        prev.loading === status.loading &&
+        prev.dueCount === status.dueCount &&
+        prev.completedCount === status.completedCount &&
+        prev.hasError === status.hasError
+      ) {
+        return prev;
+      }
+      return status;
+    });
+  }, []);
+
+  const hasMasterySection = masteryStatus.loading || masteryStatus.hasError || masteryStatus.dueCount > 0;
+  const hasCapabilitySection = Boolean(
+    repository.listCapabilityCheckAttempts && repository.saveCapabilityCheckAttempt && dueCapabilityTasks.length > 0,
+  );
+  const hasPracticeSection = loadError || dueItems.length > 0;
+  const isAllEmpty = !itemsLoading && !masteryStatus.loading && !hasMasterySection && !hasCapabilitySection && !hasPracticeSection;
+
   return (
     <section className="panel review-page">
       <p className="eyebrow">Keep familiar words close</p>
       <h2>Review today</h2>
-      <section aria-label="Mastery review">
-        <MasteryReviewPanel course={course} repository={repository} onChange={onReviewChange} />
+      {feedback && (
+        <p className="selection-status" role="status">
+          {feedback}
+        </p>
+      )}
+
+      <section aria-label="Mastery review" hidden={!hasMasterySection}>
+        <MasteryReviewPanel
+          course={course}
+          repository={repository}
+          hideEmptyState
+          onStatusChange={handleMasteryStatusChange}
+          onChange={onReviewChange}
+        />
       </section>
-      {repository.listCapabilityCheckAttempts && repository.saveCapabilityCheckAttempt && (
+
+      {hasCapabilitySection && (
         <section className="capability-review" aria-label="Capability checks">
           <div className="section-header">
             <h2>Capability checks</h2>
             <span className="muted">{dueCapabilityTasks.length} due</span>
           </div>
-          {dueCapabilityTasks.length === 0 ? (
-            <p>No capability checks due today.</p>
-          ) : (
-            <div className="capability-review-list">
-              {dueCapabilityTasks.map((task) => (
-                <CapabilityCheckPanel
-                  key={task.id}
-                  task={task}
-                  repository={repository}
-                  practiceMode
-                  onCompletionChange={handleCapabilityChange}
-                />
-              ))}
-            </div>
+          <div className="capability-review-list">
+            {dueCapabilityTasks.map((task) => (
+              <CapabilityCheckPanel
+                key={task.id}
+                task={task}
+                repository={repository}
+                practiceMode
+                onCompletionChange={handleCapabilityChange}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {hasPracticeSection && (
+        <section aria-label="Practice again">
+          <h2>Practice again</h2>
+          {loadError && <p role="alert">Review items could not be loaded.</p>}
+          {dueItems.length > 0 && (
+            <>
+              <p>
+                {dueItems.length} {dueItems.length === 1 ? 'item' : 'items'} to review
+              </p>
+              <div className="review-list">
+                {dueItems.map((item) =>
+                  item.type === 'scene_remix' ? (
+                    <SceneRemixCard
+                      key={item.id}
+                      title="Review Scene Remix"
+                      task={makeSceneRemixTaskFromReviewItem(item)}
+                      initialAnswer=""
+                      onSubmit={(result) => markSceneRemix(item, result)}
+                    />
+                  ) : item.type === 'picture_description' ? (
+                    <PictureDescriptionReviewCard
+                      key={item.id}
+                      item={item}
+                      onKnown={() => markKnown(item)}
+                      onReviewAgain={() => reviewAgain(item)}
+                    />
+                  ) : (
+                    <article className="review-card" key={item.id}>
+                      <p className="eyebrow">{formatReviewItemEyebrow(item)}</p>
+                      <h3>{item.prompt}</h3>
+                      {item.userAnswer && <p>User answer: {item.userAnswer}</p>}
+                      {item.referenceAnswer && <p>Reference answer: {item.referenceAnswer}</p>}
+                      <div className="button-row">
+                        <Button variant="primary" type="button" onClick={() => void markKnown(item)}>
+                          I know this
+                        </Button>
+                        <Button variant="secondary" type="button" onClick={() => void reviewAgain(item)}>
+                          Review again
+                        </Button>
+                      </div>
+                    </article>
+                  ),
+                )}
+              </div>
+            </>
           )}
         </section>
       )}
-      <section aria-label="Practice again">
-        <h2>Practice again</h2>
-        {loadError && <p role="alert">Review items could not be loaded.</p>}
-        {feedback && (
-          <p className="selection-status" role="status">
-            {feedback}
-          </p>
-        )}
-        {dueItems.length === 0 ? (
-          <>
-            <p>No practice items due today.</p>
-            {onStartToday && (
-              <Button variant="primary" type="button" onClick={onStartToday}>
-                Start today
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            <p>
-              {dueItems.length} {dueItems.length === 1 ? 'item' : 'items'} to review
+
+      {isAllEmpty && (
+        <div className="review-empty-state">
+          <p>No review is due now.</p>
+          {masteryStatus.completedCount > 0 && (
+            <p className="muted">
+              Completed {masteryStatus.completedCount} mastery{' '}
+              {masteryStatus.completedCount === 1 ? 'check' : 'checks'} today.
             </p>
-            <div className="review-list">
-              {dueItems.map((item) =>
-          item.type === 'scene_remix' ? (
-            <SceneRemixCard
-              key={item.id}
-              title="Review Scene Remix"
-              task={makeSceneRemixTaskFromReviewItem(item)}
-              initialAnswer=""
-              onSubmit={(result) => markSceneRemix(item, result)}
-            />
-          ) : item.type === 'picture_description' ? (
-            <PictureDescriptionReviewCard
-              key={item.id}
-              item={item}
-              onKnown={() => markKnown(item)}
-              onReviewAgain={() => reviewAgain(item)}
-            />
-          ) : (
-            <article className="review-card" key={item.id}>
-              <p className="eyebrow">
-                {item.type} / {item.sourceDayId}
-              </p>
-              <h3>{item.prompt}</h3>
-              {item.userAnswer && <p>User answer: {item.userAnswer}</p>}
-              {item.referenceAnswer && <p>Reference answer: {item.referenceAnswer}</p>}
-              <div className="button-row">
-                <Button variant="primary" type="button" onClick={() => void markKnown(item)}>
-                  I know this
-                </Button>
-                <Button variant="secondary" type="button" onClick={() => void reviewAgain(item)}>
-                  Review again
-                </Button>
-              </div>
-            </article>
-          ),
-              )}
-            </div>
-          </>
-        )}
-      </section>
+          )}
+          {onStartToday && (
+            <Button variant="primary" type="button" onClick={onStartToday}>
+              Start today
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

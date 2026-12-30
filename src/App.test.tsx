@@ -108,7 +108,8 @@ describe('App shell', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'My Name' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Mastery review' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Introduce yourself' })).toBeInTheDocument();
+    expect(screen.queryByText('No mastery review due today.')).not.toBeInTheDocument();
     const continueButton = await screen.findByRole('button', { name: 'Continue' });
     expect(continueButton).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /Play mission audio|Read listening text/ }));
@@ -123,7 +124,7 @@ describe('App shell', () => {
     expect(await screen.findByText('Independent')).toBeInTheDocument();
     await waitFor(() => expect(continueButton).toBeEnabled());
     await user.click(continueButton);
-    expect(await screen.findByRole('heading', { name: 'Quick Review' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Words' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Course' }));
@@ -258,6 +259,8 @@ describe('App shell', () => {
     expect(screen.getByRole('radio', { name: 'American English' })).toBeChecked();
 
     await user.click(readingCheckbox);
+    expect(screen.queryByRole('radio', { name: 'Slow' })).not.toBeVisible();
+    await user.click(screen.getByText(/Voice options/));
     await user.click(screen.getByRole('radio', { name: 'Slow' }));
     await user.click(screen.getByRole('radio', { name: 'British English' }));
 

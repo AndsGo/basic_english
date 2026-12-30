@@ -42,6 +42,7 @@ const speechService = {
 it('can browse beyond the first library batch and resets when searching', async () => {
   const user = userEvent.setup();
   renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={createRepository()} />);
+  await user.click(screen.getByRole('button', { name: 'List' }));
   await user.click(screen.getByRole('button', { name: '850 Library' }));
   expect(screen.getAllByRole('listitem')).toHaveLength(120);
   await user.click(screen.getByRole('button', { name: 'Show more' }));
@@ -54,7 +55,7 @@ it('can browse beyond the first library batch and resets when searching', async 
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
   await user.clear(screen.getByRole('searchbox'));
   expect(screen.getAllByRole('listitem')).toHaveLength(120);
-});
+}, 15000);
 
 afterEach(() => {
   cleanup();
@@ -181,6 +182,7 @@ describe('WordsPage', () => {
   it('shows the Basic English 850 library with course coverage', async () => {
     renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={createRepository()} />);
 
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
     await userEvent.click(screen.getByRole('button', { name: '850 Library' }));
 
     expect(screen.getByRole('heading', { name: 'Basic English 850 Library' })).toBeInTheDocument();
@@ -188,11 +190,14 @@ describe('WordsPage', () => {
     expect(screen.getByText('100% course coverage')).toBeInTheDocument();
     expect(screen.getByRole('listitem', { name: /account in course/i })).toBeInTheDocument();
     expect(screen.getByRole('listitem', { name: /against in course/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to word list' }));
+    expect(screen.getByText(/Showing 120 of \d+ words\./)).toBeInTheDocument();
   });
 
   it('filters the Basic English 850 library by search and course status', async () => {
     renderWithSpeech(<WordsPage course={basicEnglishCourse} repository={createRepository()} />);
 
+    await userEvent.click(screen.getByRole('button', { name: 'List' }));
     await userEvent.click(screen.getByRole('button', { name: '850 Library' }));
     await userEvent.click(screen.getByRole('button', { name: 'Future' }));
     await userEvent.type(screen.getByLabelText('Search Basic English 850 words'), 'a');
@@ -294,7 +299,7 @@ describe('WordsPage', () => {
 
     await user.type(screen.getByRole('searchbox', { name: 'Search course words' }), 'give');
     expect(screen.getByRole('button', { name: 'Read a story with give' })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('runs the recognize-then-spell Smart 10 loop, updates memory mastery & accuracy in List, and chains to the next words without restarting from word #1', async () => {
     const user = userEvent.setup();

@@ -382,10 +382,14 @@ export function WordsPage({
           <Button
             variant="secondary"
             type="button"
-            aria-pressed={mode === 'list'}
-            onClick={() => setMode('list')}
+            aria-pressed={mode === 'stories'}
+            onClick={() => {
+              setSelectedStoryId(undefined);
+              setStoryInitialMode('reading');
+              setMode('stories');
+            }}
           >
-            List
+            Stories
           </Button>
           <Button
             variant="secondary"
@@ -398,22 +402,10 @@ export function WordsPage({
           <Button
             variant="secondary"
             type="button"
-            aria-pressed={mode === 'library'}
-            onClick={() => setMode('library')}
+            aria-pressed={mode === 'list' || mode === 'library'}
+            onClick={() => setMode('list')}
           >
-            850 Library
-          </Button>
-          <Button
-            variant="secondary"
-            type="button"
-            aria-pressed={mode === 'stories'}
-            onClick={() => {
-              setSelectedStoryId(undefined);
-              setStoryInitialMode('reading');
-              setMode('stories');
-            }}
-          >
-            Stories
+            List
           </Button>
         </div>
       </div>
@@ -464,6 +456,9 @@ export function WordsPage({
         <div className="basic-library">
           <div className="basic-library-header">
             <div>
+              <Button variant="quiet" type="button" onClick={() => setMode('list')}>
+                Back to word list
+              </Button>
               <h3>Basic English 850 Library</h3>
               <p className="muted">Core vocabulary coverage across the current 52-week course.</p>
             </div>
@@ -558,6 +553,14 @@ export function WordsPage({
         </div>
       ) : (
         <div className="course-words-list">
+          <div className="words-list-subnav">
+            <span className="muted">
+              {course.words.length} course words · Basic 850 core index ({coveragePercent}% covered)
+            </span>
+            <Button variant="secondary" type="button" onClick={() => setMode('library')}>
+              850 Library
+            </Button>
+          </div>
           {course.words.length > 20 && (
             <>
               <div className="words-list-controls">
@@ -668,15 +671,15 @@ export function WordsPage({
                         )}
                       </div>
                     </div>
-                    <span>
-                      {word.definition}
+                    <div className="word-bank-line">
+                      <span>{word.definition}</span>
                       <SpeechButton text={word.definition} label={`Read definition for ${word.text}`} />
-                    </span>
+                    </div>
                     {showChineseHelp && <span>Chinese: {word.chinese}</span>}
-                    <small>
-                      {word.example}
+                    <div className="word-bank-line word-bank-line--example">
+                      <small>{word.example}</small>
                       <SpeechButton text={word.example} label={`Read example for ${word.text}`} />
-                    </small>
+                    </div>
                     {availableStories
                       .filter((story) => story.wordId === word.id)
                       .map((story) => (

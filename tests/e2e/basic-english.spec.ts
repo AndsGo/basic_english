@@ -406,9 +406,12 @@ async function completeDayOneCapabilityCheck(page: Page) {
 async function completeCurrentDay(page: Page, dayId: string, finish = true) {
   const day = getCourseDay(dayId);
 
-  if (dayId === 'day-001') await completeDayOneCapabilityCheck(page);
+  if (dayId === 'day-001') {
+    await completeDayOneCapabilityCheck(page);
+  } else {
+    await expect(page.getByRole('heading', { name: 'Quick Review', level: 3 })).toBeVisible();
+  }
 
-  await continueTo(page, 'Quick Review', 3);
   await continueTo(page, basicEnglishCourse.words.find((word) => word.id === day.wordIds[0])?.text ?? 'Words');
   await completeWords(page, day);
 
@@ -526,11 +529,9 @@ test.describe('Basic English MVP e2e', () => {
   test('completes the V1.1 Day 1 learning loop, creates review, unlocks Day 2, and persists progress', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'My Name' })).toBeVisible();
     await expect(page.getByText('Week 1 / Day 1')).toBeVisible();
-    await expect(page.getByText('No mastery review due today.')).toBeVisible();
+    await expect(page.getByText('No mastery review due today.')).toHaveCount(0);
     await completeDayOneCapabilityCheck(page);
 
-    await continueTo(page, 'Quick Review', 3);
-    await expect(page.getByText('Day 1 has no review')).toBeVisible();
     await continueTo(page, 'name');
     await expect(page.getByText('/ne\u026am/')).toBeVisible();
     await expect(page.getByText('the word for a person or thing')).toBeVisible();
@@ -587,12 +588,12 @@ test.describe('Basic English MVP e2e', () => {
     const exerciseReview = page.getByRole('article').filter({
       has: page.getByRole('heading', { name: 'What does "name" mean?' }),
     });
-    await expect(exerciseReview.getByText('exercise / day-001')).toBeVisible();
+    await expect(exerciseReview.getByText('Practice drill · Day 1')).toBeVisible();
     await expect(exerciseReview.getByText(`User answer: ${drillReviewValues.wrongChoice}`)).toBeVisible();
     await expect(exerciseReview.getByText(`Reference answer: ${drillReviewValues.correctChoice}`)).toBeVisible();
 
     const translationReview = page.getByRole('article').filter({
-      hasText: 'translation / day-001',
+      hasText: 'Translation · Day 1',
     });
     await expect(translationReview.getByText('User answer: My name is Li.')).toBeVisible();
     await expect(translationReview.getByText('Reference answer: My name is Li.')).toBeVisible();
@@ -794,9 +795,10 @@ test.describe('Basic English MVP e2e', () => {
     await expect(lockedDay8Card.getByText('Complete Week 1 to unlock Home & Things.')).toBeVisible();
     await goToReview(page);
     await expect(page.getByRole('heading', { name: 'Review today' })).toBeVisible();
+    await expect(page.getByText('No review is due now.')).toBeVisible();
     await page.getByRole('button', { name: 'Me', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'My Progress' })).toBeVisible();
     await page.getByRole('button', { name: 'Today' }).click();
-    await expect(page.getByText('No mastery review due today.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Introduce yourself' })).toBeVisible();
   });
 });

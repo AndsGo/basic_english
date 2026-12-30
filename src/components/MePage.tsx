@@ -522,9 +522,13 @@ export function MePage({
           </div>
 
           {hasUnifiedCapabilitiesSection && !hasLoadedProgress && (
-            <section className="capability-outcomes">
+            <section className="capability-outcomes panel-skeleton" aria-busy="true">
               <h3>I Can Say</h3>
-              <p>Loading capabilities...</p>
+              <p className="muted">Loading capabilities...</p>
+              <div className="skeleton-lines" aria-hidden="true">
+                <span />
+                <span />
+              </div>
             </section>
           )}
 
@@ -698,134 +702,183 @@ export function MePage({
             {showChineseHelp && <span lang="zh" className="muted">学习与界面偏好</span>}
           </div>
 
-          {onShowChineseHelpChange && (
-            <Switch
-              label="Show Chinese help"
-              hint="显示中文辅助说明"
-              checked={showChineseHelp}
-              onChange={(event) => onShowChineseHelpChange(event.target.checked)}
-            />
-          )}
+          <div className="settings-card" aria-label="Language and reading help">
+            <h4 className="settings-card-title">Reading &amp; Language Help</h4>
+            {onShowChineseHelpChange && (
+              <Switch
+                label="Show Chinese help"
+                hint="显示中文辅助说明"
+                checked={showChineseHelp}
+                onChange={(event) => onShowChineseHelpChange(event.target.checked)}
+              />
+            )}
 
-          {onReadingEnabledChange && (
-            <Switch
-              label="Enable reading aloud"
-              hint={showChineseHelp ? '开启英语语音朗读' : undefined}
-              checked={readingEnabled}
-              onChange={(event) => onReadingEnabledChange(event.target.checked)}
-            />
-          )}
+            {onReadingEnabledChange && (
+              <Switch
+                label="Enable reading aloud"
+                hint={showChineseHelp ? '开启英语语音朗读' : undefined}
+                checked={readingEnabled}
+                onChange={(event) => onReadingEnabledChange(event.target.checked)}
+              />
+            )}
+          </div>
 
-          {onSpeechRateChange && (
-            <RadioGroup
-              label="Voice speed"
-              name="speech-rate"
-              value={speechRate}
-              hint={!readingEnabled ? 'Turn on reading aloud to hear voice playback.' : undefined}
-              onValueChange={(value) => onSpeechRateChange(value as SpeechRate)}
-              options={[
-                { value: 'normal', label: 'Normal' },
-                { value: 'slow', label: 'Slow' },
-              ]}
-            />
-          )}
+          {(onSpeechRateChange || onSpeechLanguageChange) && (
+            <div className="settings-card settings-card--voice" aria-label="Voice options">
+              {readingEnabled ? (
+                <div className="settings-voice-expanded">
+                  <h4 className="settings-card-title">Voice Options</h4>
+                  {onSpeechRateChange && (
+                    <RadioGroup
+                      label="Voice speed"
+                      name="speech-rate"
+                      value={speechRate}
+                      onValueChange={(value) => onSpeechRateChange(value as SpeechRate)}
+                      options={[
+                        { value: 'normal', label: 'Normal' },
+                        { value: 'slow', label: 'Slow' },
+                      ]}
+                    />
+                  )}
 
-          {onSpeechLanguageChange && (
-            <RadioGroup
-              label="Voice language"
-              name="speech-language"
-              value={effectiveLanguage}
-              hint={!readingEnabled ? 'Saved for when reading aloud is enabled.' : undefined}
-              onValueChange={(value) => onSpeechLanguageChange(value as SpeechLanguage)}
-              options={[
-                { value: 'en-US', label: 'American English' },
-                { value: 'en-GB', label: 'British English' },
-              ]}
-            />
-          )}
+                  {onSpeechLanguageChange && (
+                    <RadioGroup
+                      label="Voice language"
+                      name="speech-language"
+                      value={effectiveLanguage}
+                      onValueChange={(value) => onSpeechLanguageChange(value as SpeechLanguage)}
+                      options={[
+                        { value: 'en-US', label: 'American English' },
+                        { value: 'en-GB', label: 'British English' },
+                      ]}
+                    />
+                  )}
 
-          {optionalSpeech && readingEnabled && optionalSpeech.isSupported && (
-            <div className="me-voice-preview">
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() =>
-                  isPreviewPlaying
-                    ? optionalSpeech.stop()
-                    : optionalSpeech.speak(VOICE_PREVIEW_TEXT, VOICE_PREVIEW_ID, { restart: true })
-                }
-              >
-                {isPreviewPlaying ? 'Stop preview' : 'Preview voice'}
-              </Button>
+                  {optionalSpeech && optionalSpeech.isSupported && (
+                    <div className="me-voice-preview">
+                      <Button
+                        variant="secondary"
+                        type="button"
+                        onClick={() =>
+                          isPreviewPlaying
+                            ? optionalSpeech.stop()
+                            : optionalSpeech.speak(VOICE_PREVIEW_TEXT, VOICE_PREVIEW_ID, { restart: true })
+                        }
+                      >
+                        {isPreviewPlaying ? 'Stop preview' : 'Preview voice'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <details className="settings-voice-details">
+                  <summary>
+                    Voice options · {effectiveLanguage === 'en-GB' ? 'British English' : 'American English'} ·{' '}
+                    {speechRate === 'slow' ? 'Slow' : 'Normal'}
+                  </summary>
+                  <div className="settings-voice-expanded">
+                    {onSpeechRateChange && (
+                      <RadioGroup
+                        label="Voice speed"
+                        name="speech-rate"
+                        value={speechRate}
+                        hint="Saved for when reading aloud is enabled."
+                        onValueChange={(value) => onSpeechRateChange(value as SpeechRate)}
+                        options={[
+                          { value: 'normal', label: 'Normal' },
+                          { value: 'slow', label: 'Slow' },
+                        ]}
+                      />
+                    )}
+
+                    {onSpeechLanguageChange && (
+                      <RadioGroup
+                        label="Voice language"
+                        name="speech-language"
+                        value={effectiveLanguage}
+                        hint="Saved for when reading aloud is enabled."
+                        onValueChange={(value) => onSpeechLanguageChange(value as SpeechLanguage)}
+                        options={[
+                          { value: 'en-US', label: 'American English' },
+                          { value: 'en-GB', label: 'British English' },
+                        ]}
+                      />
+                    )}
+                  </div>
+                </details>
+              )}
             </div>
           )}
 
-          {onThemePreferenceChange && (
-            <RadioGroup
-              label="Theme"
-              name="theme"
-              value={themePreference}
-              onValueChange={(value) => onThemePreferenceChange(value as ThemePreference)}
-              options={[
-                { value: 'system', label: 'System' },
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-            />
-          )}
+          <div className="settings-card" aria-label="Appearance and backup">
+            <h4 className="settings-card-title">Appearance &amp; Backup</h4>
+            {onThemePreferenceChange && (
+              <RadioGroup
+                label="Theme"
+                name="theme"
+                value={themePreference}
+                onValueChange={(value) => onThemePreferenceChange(value as ThemePreference)}
+                options={[
+                  { value: 'system', label: 'System' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+              />
+            )}
 
-          <div className="me-backup-box" aria-label="Learning backup">
-            <div className="me-backup-copy">
-              <h4>Data &amp; Backup</h4>
-              <p className="muted">
-                Export your learning progress as a JSON file, or merge a backup from another device without losing existing records.
-              </p>
-              {showChineseHelp && (
-                <p lang="zh" className="muted">
-                  将学习记录导出为本地备份文件，或导入合并其他设备的备份（保留较新进度，不会清空当前记录）。
+            <div className="me-backup-box" aria-label="Learning backup">
+              <div className="me-backup-copy">
+                <h4>Data &amp; Backup</h4>
+                <p className="muted">
+                  Export your learning progress as a JSON file, or merge a backup from another device without losing existing records.
+                </p>
+                {showChineseHelp && (
+                  <p lang="zh" className="muted">
+                    将学习记录导出为本地备份文件，或导入合并其他设备的备份（保留较新进度，不会清空当前记录）。
+                  </p>
+                )}
+              </div>
+              <input
+                ref={backupInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                aria-label="Choose backup file"
+                onChange={(event) => void handleImportFileChange(event)}
+              />
+              <div className="me-backup-actions">
+                <Button
+                  variant="secondary"
+                  type="button"
+                  loading={isExportingBackup}
+                  loadingLabel="Exporting..."
+                  disabled={isImportingBackup}
+                  onClick={() => void handleExportBackup()}
+                >
+                  Export backup
+                </Button>
+                <Button
+                  variant="secondary"
+                  type="button"
+                  loading={isImportingBackup}
+                  loadingLabel="Importing..."
+                  disabled={isExportingBackup}
+                  onClick={() => backupInputRef.current?.click()}
+                >
+                  Import backup
+                </Button>
+              </div>
+              {backupStatus && (
+                <p className="helper-text" role="status">
+                  {backupStatus}
+                </p>
+              )}
+              {backupError && (
+                <p className="ui-field-error" role="alert">
+                  {backupError}
                 </p>
               )}
             </div>
-            <input
-              ref={backupInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              aria-label="Choose backup file"
-              onChange={(event) => void handleImportFileChange(event)}
-            />
-            <div className="me-backup-actions">
-              <Button
-                variant="secondary"
-                type="button"
-                loading={isExportingBackup}
-                loadingLabel="Exporting..."
-                disabled={isImportingBackup}
-                onClick={() => void handleExportBackup()}
-              >
-                Export backup
-              </Button>
-              <Button
-                variant="secondary"
-                type="button"
-                loading={isImportingBackup}
-                loadingLabel="Importing..."
-                disabled={isExportingBackup}
-                onClick={() => backupInputRef.current?.click()}
-              >
-                Import backup
-              </Button>
-            </div>
-            {backupStatus && (
-              <p className="helper-text" role="status">
-                {backupStatus}
-              </p>
-            )}
-            {backupError && (
-              <p className="ui-field-error" role="alert">
-                {backupError}
-              </p>
-            )}
           </div>
         </section>
       )}

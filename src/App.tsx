@@ -18,7 +18,15 @@ import { createIndexedDbProgressRepository } from './storage/indexedDbProgressRe
 import type { LearningPreferencesSnapshot } from './storage/learningBackup';
 import type { WordsLaunchRequest } from './components/WordsPage';
 
-const WordsPage = lazy(() => import('./components/WordsPage').then((module) => ({ default: module.WordsPage })));
+let wordsPagePromise: Promise<typeof import('./components/WordsPage')> | null = null;
+const loadWordsPage = () => {
+  wordsPagePromise ??= import('./components/WordsPage').catch((error) => {
+    wordsPagePromise = null;
+    throw error;
+  });
+  return wordsPagePromise;
+};
+const WordsPage = lazy(() => loadWordsPage().then((module) => ({ default: module.WordsPage })));
 
 const CHINESE_HELP_STORAGE_KEY = 'basic-english-show-chinese-help';
 const READING_ENABLED_STORAGE_KEY = 'basic-english-reading-enabled';
@@ -106,6 +114,20 @@ export default function App() {
     void refreshProgressSummary();
   }, [repository]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(() => void loadWordsPage(), { timeout: 1500 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timerId = window.setTimeout(() => void loadWordsPage(), 600);
+    return () => window.clearTimeout(timerId);
+  }, []);
+
+  const handleTabPrefetch = (tab: TabId) => {
+    if (tab === 'words') void loadWordsPage();
+  };
+
   const handleTabChange = (tab: TabId) => {
     if (tab !== 'words') setWordsLaunchRequest(null);
     setActiveTab(tab);
@@ -164,7 +186,7 @@ export default function App() {
 
   return (
     <SpeechProvider enabled={readingEnabled} rate={speechRate} language={speechLanguage}>
-      <Layout activeTab={activeTab} onTabChange={handleTabChange} reviewCount={reviewCount}>
+      <Layout activeTab={activeTab} onTabChange={handleTabChange} onTabPrefetch={handleTabPrefetch} reviewCount={reviewCount}>
         {activeTab === 'today' && (
           <TodayPage
             course={basicEnglishCourse}
@@ -192,7 +214,18 @@ export default function App() {
           <ReviewPage course={basicEnglishCourse} repository={repository} onStartToday={() => handleTabChange('today')} onReviewChange={() => void refreshProgressSummary()} />
         )}
         {activeTab === 'words' && (
-          <Suspense fallback={<section className="panel">Loading Words...</section>}>
+          <Suspense
+            fallback={
+              <section className="panel panel-skeleton" aria-busy="true">
+                <p className="muted">Loading Words...</p>
+                <div className="skeleton-lines" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </section>
+            }
+          >
             <WordsPage
               course={basicEnglishCourse}
               repository={repository}
